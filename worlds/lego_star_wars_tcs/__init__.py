@@ -3,6 +3,7 @@ from worlds.AutoWorld import World
 from .character_data import CHARACTER_SAVE_INDICES
 from .vehicle_data import VEHICLE_SAVE_INDICES
 from .shop_data import CHARACTER_SHOP_SLOTS
+from .shop_requirement_data import CHARACTER_SHOP_REQUIREMENTS
 from .extra_shop_data import EXTRA_SHOP_PURCHASES
 from .story_unlock_check_data import STORY_UNLOCK_CHECKS, CHAPTER_STORY_UNLOCK_CHECKS
 from .ability_data import ITEM_ABILITIES
@@ -288,6 +289,17 @@ class TCSWorld(World):
         return (state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and state.has(mode_unlock, player)
                 and all(state.has_any(providers, player) for providers in CHAPTER_ABILITY_PROVIDERS[chapter_index]))
 
+    def has_counted_story_completion(self, state, chapter_index: int) -> bool:
+        """True when a chapter's Story completion is visible to the game outside the level.
+
+        The client clears a chapter's completion byte until its Free Play or Challenge Unlock arrives
+        (so vanilla mode access stays shut), which also hides the completion from Gold Brick counts
+        and the Characters shop's area_complete entries.
+        """
+        player = self.player
+        return state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and state.has_any(
+            (FREE_PLAY_UNLOCK_NAMES[chapter_index], CHALLENGE_UNLOCK_NAMES[chapter_index]), player)
+
     def set_rules(self) -> None:
         player = self.player
         for index, chapter_unlock in enumerate(CHAPTER_UNLOCK_NAMES):
@@ -298,6 +310,19 @@ class TCSWorld(World):
                     lambda state, i=index: self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i])
             self.get_location(f"{chapter_label(index)} - Challenge Completion").access_rule = \
                 lambda state, i=index: self.can_play_mode(state, i, CHALLENGE_UNLOCK_NAMES[i])
+
+        # Characters shop entries appear once their chapter is complete (CHARS/COLLECTION.TXT), or once
+        # every chapter is: the client sets all completion bytes in the Characters shop after all 36
+        # Story chapters are done. Indiana Jones has no entry; he appears after the trailer.
+        for item_id, _slot in CHARACTER_SHOP_SLOTS:
+            requirement = CHARACTER_SHOP_REQUIREMENTS.get(item_id)
+            location_name = f"Purchase {vehicle_name(item_id) if item_id in VEHICLE_SAVE_INDICES else character_name(item_id)}"
+            if requirement == "all_episodes":
+                self.get_location(location_name).access_rule = \
+                    lambda state: state.has_all(CHAPTER_UNLOCK_NAMES, player)
+            elif requirement is not None:
+                self.get_location(location_name).access_rule = \
+                    lambda state, i=requirement: self.has_counted_story_completion(state, i)
 
         # A level's Power Brick Extra only appears in the Extras shop after that Power Brick is found.
         for name, slot, chapter in EXTRA_SHOP_PURCHASES:
@@ -314,10 +339,12 @@ class TCSWorld(World):
             location = self.get_location(name)
             if item_id == "naboostarfighter":
                 # Anakin's Flight is behind the 30 Gold Brick door in the Cantina Bonus room. Each chapter
-                # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play.
+                # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play. The client
+                # clears a chapter's completion byte until its Free Play or Challenge Unlock arrives, so the
+                # Story brick may not count in game before then; only count it once either unlock is held.
                 location.access_rule = lambda state: sum(
-                    (1 + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0))
-                    if state.has(CHAPTER_UNLOCK_NAMES[index], player) else 0
+                    (1 if self.has_counted_story_completion(state, index) else 0)
+                    + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0)
                     for index in range(len(CHAPTER_ENTRIES))
                 ) >= 30
                 continue
@@ -356,7 +383,7 @@ class TCSWorld(World):
                 "character_count": len(CHARACTER_UNLOCK_ITEM_TABLE),
                 "vehicle_count": len(VEHICLE_UNLOCK_ITEM_TABLE), "randomized_chapter_unlocks": True,
                 "goal": "all_checks", "level_unlock_checks": len(STORY_UNLOCK_CHECKS),
-                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 15}
+                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 17}
 
     def set_completion_condition(self) -> None:
         # The goal is every location. Every access rule above needs only chapter, Free Play and Challenge
