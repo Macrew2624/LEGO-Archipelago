@@ -102,6 +102,16 @@ internal static class GameStateProbe
         nuint size,
         out nuint bytesRead);
 
+    // Single-byte overload so the hundreds of byte reads per tick do not each allocate an array.
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReadProcessMemory(
+        IntPtr process,
+        IntPtr address,
+        out byte value,
+        nuint size,
+        out nuint bytesRead);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool WriteProcessMemory(
@@ -129,13 +139,17 @@ internal static class GameStateProbe
     internal static void ResetRandomizedProgressForNewSeed()
     {
         EnsureSupportedProcess();
+        // Per-area save bytes +0..+7: unlocked, complete, Story True Jedi, Free Play True Jedi,
+        // Minikit gold brick acquired, Minikit count, Power Brick, Challenge complete
+        // (field order from the reference client's AreaSaveData layout). +4 must be cleared with the
+        // Minikit count, or an old seed's gold bricks would satisfy the All Minikits check.
+        var areaProgressOffsets = new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
         foreach (var chapter in ChapterAreas.Values)
         {
-            // These mapped bytes hold level availability, completion, collectibles, and challenge completion.
-            foreach (var offset in new[] { 0, 1, 2, 3, 5, 6, 7 })
+            foreach (var offset in areaProgressOffsets)
                 WriteByte(chapter.SaveDataAddress + offset, 0);
         }
-        foreach (var offset in new[] { 0, 1, 2, 3, 5, 6, 7 })
+        foreach (var offset in areaProgressOffsets)
             WriteByte(AnakinsFlightSaveDataAddress + offset, 0);
         WriteByte(IndyTrailerWatchedAddress, 0);
 
@@ -191,9 +205,22 @@ internal static class GameStateProbe
         var reportedSavedStoryChapters = new HashSet<int>();
         var savedCollectibleProgress = new Dictionary<int, CollectibleProgress>();
         var reportedShopPurchases = new HashSet<int>();
+        // Every location this probe has already handed off. The periodic saved-state scan re-derives
+        // Story, level unlock and special checks from scratch, so without this each scan would report
+        // them all again. A location is only remembered once the report succeeded, so a failed report
+        // is retried on the next scan. Level unlock offsets shared between chapters dedupe here too.
+        var reportedLocations = new HashSet<long>();
+        var sendLocationCheckAsync = reportLocationCheckAsync;
+        reportLocationCheckAsync = async locationId =>
+        {
+            if (reportedLocations.Contains(locationId)) return;
+            await sendLocationCheckAsync(locationId);
+            reportedLocations.Add(locationId);
+        };
         var itemEnforcementTicks = 0;
         var savedStoryScanTicks = 0;
         var observedSeedResetEpoch = Volatile.Read(ref _seedResetEpoch);
+        string? lastLoggedFailure = null;
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -211,6 +238,7 @@ internal static class GameStateProbe
                     reportedSavedStoryChapters.Clear();
                     savedCollectibleProgress.Clear();
                     reportedShopPurchases.Clear();
+                    reportedLocations.Clear();
                     savedStoryScanTicks = 0;
                 }
 
@@ -230,7 +258,8 @@ internal static class GameStateProbe
                 var challengeUnlocks = getChallengeUnlocks();
                 if (detectLocationChecks && isMappedChapter && ReadByte(mappedChapter.SaveDataAddress + 1) != 0)
                 {
-                    await markStoryChapterCompletedAsync(mappedChapter.ChapterIndex);
+                    if (completedStoryChapters.Add(mappedChapter.ChapterIndex))
+                        await markStoryChapterCompletedAsync(mappedChapter.ChapterIndex);
                     if (reportedSavedStoryChapters.Add(mappedChapter.ChapterIndex))
                     {
                         logger.WriteLine($"Detected saved Story completion for area {sample.Area}; reporting its Story and saved collectible checks.");
@@ -302,47 +331,43 @@ internal static class GameStateProbe
                         previous = sample.ToString();
                     }
 
-                var validFreePlayChapter = sample.CharacterSwapEnabled &&
-                    sample.ChapterDoorMode == 1 && sample.ChallengeMode == 0 &&
-                    isMappedChapter && freePlayUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
-                var validChallengeChapter = sample.ChapterDoorMode == 2 && sample.ChallengeMode != 3 &&
-                    isMappedChapter && challengeUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
-                var validStoryChapter = !sample.CharacterSwapEnabled &&
-                    sample.ChapterDoorMode == 0 && sample.ChallengeMode == 0 &&
-                    isMappedChapter;
-                var currentTallyMode = validChallengeChapter ? TallyMode.Challenge :
-                    validFreePlayChapter ? TallyMode.FreePlay :
-                    validStoryChapter ? TallyMode.Story : (TallyMode?)null;
-                if (sample.GameState == ChapterTallyState && currentTallyMode is not null &&
-                    ((previousSample is { } before && before.Area == sample.Area &&
-                      (before.GameState is PlayingState or InLevelCutsceneState)) ||
-                     (tallyArea == sample.Area && tallyMode == currentTallyMode)))
-                {
-                    tallyArea = sample.Area;
-                    tallyMode = currentTallyMode;
-                    consecutiveTallySamples++;
-                }
-                else
-                {
-                    tallyArea = null;
-                    tallyMode = null;
-                    consecutiveTallySamples = 0;
-                }
-
-                if (consecutiveTallySamples == 3 && currentTallyMode is { } mode &&
-                    ChapterAreas.TryGetValue(sample.Area, out var chapter))
-                {
-                    if (mode == TallyMode.Challenge)
-                        await ReportChallengeCompletionAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
-                    else if (mode == TallyMode.FreePlay)
-                        await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                    var validFreePlayChapter = sample.CharacterSwapEnabled &&
+                        sample.ChapterDoorMode == 1 && sample.ChallengeMode == 0 &&
+                        isMappedChapter && freePlayUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
+                    var validChallengeChapter = sample.ChapterDoorMode == 2 && sample.ChallengeMode != 3 &&
+                        isMappedChapter && challengeUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
+                    var validStoryChapter = !sample.CharacterSwapEnabled &&
+                        sample.ChapterDoorMode == 0 && sample.ChallengeMode == 0 &&
+                        isMappedChapter;
+                    var currentTallyMode = validChallengeChapter ? TallyMode.Challenge :
+                        validFreePlayChapter ? TallyMode.FreePlay :
+                        validStoryChapter ? TallyMode.Story : (TallyMode?)null;
+                    if (sample.GameState == ChapterTallyState && currentTallyMode is not null &&
+                        ((previousSample is { } before && before.Area == sample.Area &&
+                          (before.GameState is PlayingState or InLevelCutsceneState)) ||
+                         (tallyArea == sample.Area && tallyMode == currentTallyMode)))
+                    {
+                        tallyArea = sample.Area;
+                        tallyMode = currentTallyMode;
+                        consecutiveTallySamples++;
+                    }
                     else
                     {
-                        await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                        tallyArea = null;
+                        tallyMode = null;
+                        consecutiveTallySamples = 0;
                     }
-                    consecutiveTallySamples++;
-                }
 
+                    if (consecutiveTallySamples == 3 && currentTallyMode is { } mode &&
+                        ChapterAreas.TryGetValue(sample.Area, out var chapter))
+                    {
+                        // Free Play and Story tallies both report the chapter's saved collectibles.
+                        if (mode == TallyMode.Challenge)
+                            await ReportChallengeCompletionAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                        else
+                            await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                        consecutiveTallySamples++;
+                    }
                 }
 
                 previousSample = sample;
@@ -351,6 +376,19 @@ internal static class GameStateProbe
             {
                 logger.WriteLine($"Chapter detection stopped: {exception.Message}");
                 return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (Exception exception)
+            {
+                // Anything else (for example a failed check-store write) is retried on the next tick.
+                // Without this catch it would end the fire-and-forget probe silently. Log each distinct
+                // failure once so a persistent fault does not flood the log every 10 ms.
+                var failure = $"{exception.GetType().Name}: {exception.Message}";
+                if (!string.Equals(failure, lastLoggedFailure, StringComparison.Ordinal))
+                {
+                    logger.WriteLine($"Game state probe error (will keep retrying): {failure}");
+                    lastLoggedFailure = failure;
+                }
             }
 
             try { await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken); }
@@ -383,10 +421,10 @@ internal static class GameStateProbe
         Func<long, Task> reportLocationCheckAsync,
         HashSet<int> reportedPurchases)
     {
+        var flags = Read(CharacterShopPurchaseFlags, CharacterShopPurchaseFlagBytes);
         for (var shopSlot = 0; shopSlot < ShopPurchaseLocationCount; shopSlot++)
         {
-            var flags = ReadByte(CharacterShopPurchaseFlags + shopSlot / 8);
-            if ((flags & (1 << (shopSlot % 8))) == 0 || !reportedPurchases.Add(shopSlot)) continue;
+            if ((flags[shopSlot / 8] & (1 << (shopSlot % 8))) == 0 || !reportedPurchases.Add(shopSlot)) continue;
 
             var locationId = FirstShopPurchaseLocationId + shopSlot;
             logger.WriteLine($"Detected Characters shop purchase slot {shopSlot}; reporting location {locationId}.");
@@ -399,10 +437,10 @@ internal static class GameStateProbe
         Func<long, Task> reportLocationCheckAsync,
         HashSet<int> reportedPurchases)
     {
+        var flags = Read(ExtraShopPurchaseFlags, ExtraShopPurchaseFlagBytes);
         for (var slot = 0; slot < ExtraShopPurchaseLocationCount; slot++)
         {
-            var flags = ReadByte(ExtraShopPurchaseFlags + slot / 8);
-            if ((flags & (1 << (slot % 8))) == 0 || !reportedPurchases.Add(1000 + slot)) continue;
+            if ((flags[slot / 8] & (1 << (slot % 8))) == 0 || !reportedPurchases.Add(1000 + slot)) continue;
 
             var locationId = FirstExtraShopPurchaseLocationId + slot;
             logger.WriteLine($"Detected Extras shop purchase slot {slot}; reporting location {locationId}.");
@@ -515,7 +553,13 @@ internal static class GameStateProbe
         return new GameSample(area, characterSwap, doorMode, challengeMode, gameState);
     }
 
-    private static byte ReadByte(int address) => Read(address, sizeof(byte))[0];
+    private static byte ReadByte(int address)
+    {
+        if (!ReadProcessMemory(GetCurrentProcess(), new IntPtr(address), out var value, sizeof(byte), out var bytesRead) ||
+            bytesRead != sizeof(byte))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not read game address 0x{address:X8}.");
+        return value;
+    }
 
     private static uint ReadUInt32(int address) =>
         BinaryPrimitives.ReadUInt32LittleEndian(Read(address, sizeof(uint)));

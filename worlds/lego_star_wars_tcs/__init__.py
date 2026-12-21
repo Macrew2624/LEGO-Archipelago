@@ -5,6 +5,7 @@ from .vehicle_data import VEHICLE_SAVE_INDICES
 from .shop_data import CHARACTER_SHOP_SLOTS
 from .extra_shop_data import EXTRA_SHOP_PURCHASES
 from .story_unlock_check_data import STORY_UNLOCK_CHECKS, CHAPTER_STORY_UNLOCK_CHECKS
+from .ability_data import ITEM_ABILITIES
 
 
 GAME_NAME = "Lego Star Wars: The Complete Saga"
@@ -147,6 +148,18 @@ CHALLENGE_UNLOCK_ITEM_TABLE = {
     f"Challenge Unlock: {chapter_label(index)}": FIRST_CHALLENGE_UNLOCK_ITEM_ID + index
     for index in range(len(CHAPTER_ENTRIES))
 }
+# Item names by chapter index, so access rules do not rebuild these strings on every state check.
+CHAPTER_UNLOCK_NAMES = tuple(STORY_UNLOCK_ITEM_TABLE)
+FREE_PLAY_UNLOCK_NAMES = tuple(FREE_PLAY_UNLOCK_ITEM_TABLE)
+CHALLENGE_UNLOCK_NAMES = tuple(CHALLENGE_UNLOCK_ITEM_TABLE)
+
+
+def power_brick_extra_chapter_index(chapter: str) -> int:
+    """Converts an Extras shop chapter tag such as "4-2" (Episode IV, Chapter 2) to a chapter index."""
+    episode, chapter_number = (int(part) for part in chapter.split("-"))
+    return (episode - 1) * 6 + chapter_number - 1
+
+
 CHALLENGE_LOCATION_TABLE = {
     f"{chapter_label(index)} - Challenge Completion": FIRST_CHALLENGE_LOCATION_ID + index
     for index in range(len(CHAPTER_ENTRIES))
@@ -183,6 +196,40 @@ ALL_LOCATION_TABLE = {
     **SHOP_PURCHASE_LOCATION_TABLE, **EXTRA_SHOP_PURCHASE_LOCATION_TABLE,
     **LEVEL_COMPLETION_UNLOCK_LOCATION_TABLE, **SPECIAL_UNLOCK_LOCATION_TABLE,
 }
+
+# Free Play and Challenge let the player switch only between unlocked characters, and the client keeps
+# every randomized character locked until its item arrives. Qui-Gon Jinn and Obi-Wan Kenobi are always
+# available, so Jedi is always covered. Without per-collectible ability data, every Free Play and
+# Challenge location conservatively needs one provider of each ability below. Requiring more than a
+# level uses only delays those checks; requiring less could make a needed check unreachable.
+CHARACTER_ABILITY_REQUIREMENTS = (
+    "sith", "grapple", "astromech", "protocol", "bounty_hunter", "short", "high_jump", "hover", "imperial")
+VEHICLE_ABILITY_REQUIREMENTS = ("tow", "tie")
+# Mos Espa Podrace, Bounty Hunter Pursuit, Gunship Cavalry, Battle over Coruscant, Rebel Attack,
+# Hoth Battle, Falcon Flight, Speeder Showdown, Into the Death Star.
+VEHICLE_CHAPTER_INDICES = frozenset({3, 6, 10, 12, 23, 24, 26, 32, 35})
+
+
+def _item_name(item_id: str) -> str:
+    if item_id in VEHICLE_SAVE_INDICES:
+        return f"Vehicle: {vehicle_name(item_id)}"
+    return f"Character: {character_name(item_id)}"
+
+
+ABILITY_PROVIDERS = {
+    ability: tuple(_item_name(item_id) for item_id, abilities in ITEM_ABILITIES.items() if ability in abilities)
+    for ability in (*CHARACTER_ABILITY_REQUIREMENTS, *VEHICLE_ABILITY_REQUIREMENTS)
+}
+for _ability, _providers in ABILITY_PROVIDERS.items():
+    assert _providers, f"No randomized item provides the {_ability} ability"
+    assert all(name in CHARACTER_UNLOCK_ITEM_TABLE or name in VEHICLE_UNLOCK_ITEM_TABLE for name in _providers)
+CHAPTER_ABILITY_PROVIDERS = tuple(
+    tuple(ABILITY_PROVIDERS[ability] for ability in (
+        CHARACTER_ABILITY_REQUIREMENTS + (VEHICLE_ABILITY_REQUIREMENTS if index in VEHICLE_CHAPTER_INDICES else ())))
+    for index in range(len(CHAPTER_ENTRIES))
+)
+ALL_ABILITY_PROVIDERS = tuple(ABILITY_PROVIDERS.values())
+
 ITEM_NAME_TO_ID = {name: data[0] for name, data in ITEM_TABLE.items()}
 ITEM_NAME_TO_ID.update(STORY_UNLOCK_ITEM_TABLE)
 ITEM_NAME_TO_ID.update(FREE_PLAY_UNLOCK_ITEM_TABLE)
@@ -235,43 +282,55 @@ class TCSWorld(World):
     def get_filler_item_name(self) -> str:
         return self.random.choice(STUD_FILLER_ITEMS)
 
+    def can_play_mode(self, state, chapter_index: int, mode_unlock: str) -> bool:
+        """True when a chapter's Free Play or Challenge mode is open and its ability needs are met."""
+        player = self.player
+        return (state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and state.has(mode_unlock, player)
+                and all(state.has_any(providers, player) for providers in CHAPTER_ABILITY_PROVIDERS[chapter_index]))
+
     def set_rules(self) -> None:
-        for index, _ in enumerate(CHAPTER_ENTRIES):
-            chapter_unlock = f"Chapter Unlock: {chapter_label(index)}"
-            story_location = self.multiworld.get_location(f"{chapter_label(index)} - Story Completion", self.player)
-            story_location.access_rule = lambda state, item=chapter_unlock: state.has(item, self.player)
-            free_play_unlock = f"Free Play Unlock: {chapter_label(index)}"
-            challenge_unlock = f"Challenge Unlock: {chapter_label(index)}"
+        player = self.player
+        for index, chapter_unlock in enumerate(CHAPTER_UNLOCK_NAMES):
+            self.get_location(f"{chapter_label(index)} - Story Completion").access_rule = \
+                lambda state, item=chapter_unlock: state.has(item, player)
             for suffix in (*[f"Minikit {minikit}" for minikit in range(1, 11)], "True Jedi", "Power Brick"):
-                location = self.multiworld.get_location(f"{chapter_label(index)} - {suffix}", self.player)
-                location.access_rule = lambda state, chapter_item=chapter_unlock, mode_item=free_play_unlock: \
-                    state.has(chapter_item, self.player) and state.has(mode_item, self.player)
-            challenge_location = self.multiworld.get_location(
-                f"{chapter_label(index)} - Challenge Completion", self.player)
-            challenge_location.access_rule = lambda state, chapter_item=chapter_unlock, mode_item=challenge_unlock: \
-                state.has(chapter_item, self.player) and state.has(mode_item, self.player)
+                self.get_location(f"{chapter_label(index)} - {suffix}").access_rule = \
+                    lambda state, i=index: self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i])
+            self.get_location(f"{chapter_label(index)} - Challenge Completion").access_rule = \
+                lambda state, i=index: self.can_play_mode(state, i, CHALLENGE_UNLOCK_NAMES[i])
+
+        # A level's Power Brick Extra only appears in the Extras shop after that Power Brick is found.
+        for name, slot, chapter in EXTRA_SHOP_PURCHASES:
+            if chapter is None:
+                continue
+            index = power_brick_extra_chapter_index(chapter)
+            location_name = f"Purchase {name} ({chapter})"
+            assert EXTRA_SHOP_PURCHASE_LOCATION_TABLE[location_name] == BASE_ID + 5_000 + slot
+            self.get_location(location_name).access_rule = \
+                lambda state, i=index: self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i])
+
         for check_index, item_id in enumerate(STORY_UNLOCK_CHECKS):
             name = f"Level Completion - Unlock {vehicle_name(item_id) if item_id in VEHICLE_SAVE_INDICES else character_name(item_id)}"
-            location = self.multiworld.get_location(name, self.player)
+            location = self.get_location(name)
             if item_id == "naboostarfighter":
-                # Anakin's Flight is behind the 30 Gold Brick door in the Cantina Bonus room.
+                # Anakin's Flight is behind the 30 Gold Brick door in the Cantina Bonus room. Each chapter
+                # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play.
                 location.access_rule = lambda state: sum(
-                    (1 if state.has(f"Chapter Unlock: {chapter_label(chapter)}", self.player) else 0)
-                    + (2 if state.has(f"Chapter Unlock: {chapter_label(chapter)}", self.player)
-                       and state.has(f"Free Play Unlock: {chapter_label(chapter)}", self.player) else 0)
-                    for chapter in range(len(CHAPTER_ENTRIES))
+                    (1 + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0))
+                    if state.has(CHAPTER_UNLOCK_NAMES[index], player) else 0
+                    for index in range(len(CHAPTER_ENTRIES))
                 ) >= 30
                 continue
             eligible_chapters = [chapter for chapter, check_indices in CHAPTER_STORY_UNLOCK_CHECKS.items()
                                  if check_index in check_indices]
             assert eligible_chapters, f"Missing eligible chapter mapping for {name}"
-            location.access_rule = lambda state, chapters=eligible_chapters: any(
-                state.has(f"Chapter Unlock: {chapter_label(chapter)}", self.player) for chapter in chapters)
-        slave1_location = self.multiworld.get_location("All Minikits - Unlock Slave I", self.player)
-        slave1_location.access_rule = lambda state: all(
-            state.has(f"Chapter Unlock: {chapter_label(chapter)}", self.player)
-            and state.has(f"Free Play Unlock: {chapter_label(chapter)}", self.player)
-            for chapter in range(len(CHAPTER_ENTRIES)))
+            location.access_rule = lambda state, items=tuple(CHAPTER_UNLOCK_NAMES[c] for c in eligible_chapters): \
+                state.has_any(items, player)
+        self.get_location("All Minikits - Unlock Slave I").access_rule = lambda state: all(
+            self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) for index in range(len(CHAPTER_ENTRIES)))
+        # Archipelago has no completion-condition hook; worlds set it here. Without this call the goal
+        # stays at its default of "always complete".
+        self.set_completion_condition()
 
     def create_item(self, name: str) -> TCSItem:
         if name in STORY_UNLOCK_ITEM_TABLE:
@@ -297,9 +356,13 @@ class TCSWorld(World):
                 "character_count": len(CHARACTER_UNLOCK_ITEM_TABLE),
                 "vehicle_count": len(VEHICLE_UNLOCK_ITEM_TABLE), "randomized_chapter_unlocks": True,
                 "goal": "all_checks", "level_unlock_checks": len(STORY_UNLOCK_CHECKS),
-                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 13}
+                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 15}
 
-    def set_completion_conditions(self) -> None:
-        locations = [self.multiworld.get_location(name, self.player) for name in ALL_LOCATION_TABLE]
-        self.multiworld.completion_condition[self.player] = lambda state: all(
-            location.can_reach(state) for location in locations)
+    def set_completion_condition(self) -> None:
+        # The goal is every location. Every access rule above needs only chapter, Free Play and Challenge
+        # unlocks plus ability providers, so holding all of them reaches every location. Checking the
+        # items directly avoids 694 reachability checks on each sweep.
+        required = (*CHAPTER_UNLOCK_NAMES, *FREE_PLAY_UNLOCK_NAMES, *CHALLENGE_UNLOCK_NAMES)
+        player = self.player
+        self.multiworld.completion_condition[player] = lambda state: state.has_all(required, player) and all(
+            state.has_any(providers, player) for providers in ALL_ABILITY_PROVIDERS)

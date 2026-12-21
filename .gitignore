@@ -1,0 +1,20 @@
+# .NET build output
+bin/
+obj/
+build-output/
+client/LegoStarWarsTCS/client/
+client/LegoStarWarsTCS/asi-staging/
+
+# Local .NET SDK state
+.dotnet-cli/
+.dotnet-home/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Archipelago generation output (seeds are produced locally, not versioned)
+worlds/lego_star_wars_tcs/generation-output/
+
+# Game binaries are copyrighted and must never be committed
+*.exe

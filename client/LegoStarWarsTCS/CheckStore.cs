@@ -44,15 +44,16 @@ internal sealed class CheckStore
                     var state = JsonSerializer.Deserialize<StoredState>(json);
                     if (state is not null)
                     {
-                        _locations = state.Locations;
+                        // A field written as null in the file deserializes to null despite the initializers.
+                        _locations = state.Locations ?? new HashSet<long>();
                         _nextItemIndex = Math.Max(0, state.NextItemIndex);
                         _sessionIdentity = state.SessionIdentity;
-                        _unlockedCharacterIndexes.UnionWith(state.UnlockedCharacterIndexes);
-                        _unlockedVehicleIndexes.UnionWith(state.UnlockedVehicleIndexes);
-                        _unlockedChapterIndexes.UnionWith(state.UnlockedChapterIndexes);
-                        _unlockedFreePlayChapterIndexes.UnionWith(state.UnlockedFreePlayChapterIndexes);
-                        _unlockedChallengeChapterIndexes.UnionWith(state.UnlockedChallengeChapterIndexes);
-                        _completedStoryChapterIndexes.UnionWith(state.CompletedStoryChapterIndexes);
+                        _unlockedCharacterIndexes.UnionWith(state.UnlockedCharacterIndexes ?? Enumerable.Empty<int>());
+                        _unlockedVehicleIndexes.UnionWith(state.UnlockedVehicleIndexes ?? Enumerable.Empty<int>());
+                        _unlockedChapterIndexes.UnionWith(state.UnlockedChapterIndexes ?? Enumerable.Empty<int>());
+                        _unlockedFreePlayChapterIndexes.UnionWith(state.UnlockedFreePlayChapterIndexes ?? Enumerable.Empty<int>());
+                        _unlockedChallengeChapterIndexes.UnionWith(state.UnlockedChallengeChapterIndexes ?? Enumerable.Empty<int>());
+                        _completedStoryChapterIndexes.UnionWith(state.CompletedStoryChapterIndexes ?? Enumerable.Empty<int>());
                         return;
                     }
                 }
@@ -64,11 +65,51 @@ internal sealed class CheckStore
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
             _locations = new HashSet<long>();
+            PreserveUnreadableStore();
         }
     }
 
-    public IReadOnlyCollection<long> Locations => _locations.ToArray();
-    public long NextItemIndex => _nextItemIndex;
+    /// <summary>Keeps an unreadable store file aside, since the next save would otherwise overwrite it.</summary>
+    private void PreserveUnreadableStore()
+    {
+        try
+        {
+            if (File.Exists(_path))
+                File.Copy(_path, $"{_path}.unreadable-{DateTime.UtcNow:yyyyMMdd-HHmmss}", overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Writers hold _lock, but readers such as the connection loop do not, so the set is also locked itself.
+    public IReadOnlyCollection<long> Locations
+    {
+        get { lock (_locations) return _locations.ToArray(); }
+    }
+
+    private const string SessionIdentityPrefix = "save-wipe-v2|";
+    private const string LegacySessionIdentityPrefix = "save-wipe-v1|";
+
+    internal static string CreateSessionIdentity(string slotName, string seedName) =>
+        $"{SessionIdentityPrefix}{slotName}|{seedName}";
+
+    /// <summary>
+    /// True when both identities name the same slot and seed. Identities stored by older builds
+    /// ("save-wipe-v1|server|slot|seed") also included the server address, which is ignored here so
+    /// existing progress survives the upgrade and later room port changes.
+    /// </summary>
+    private static bool IsSameSession(string? stored, string current)
+    {
+        if (stored is null) return false;
+        if (string.Equals(stored, current, StringComparison.Ordinal)) return true;
+        if (!stored.StartsWith(LegacySessionIdentityPrefix, StringComparison.Ordinal) ||
+            !current.StartsWith(SessionIdentityPrefix, StringComparison.Ordinal))
+            return false;
+        // The server part ("ws://host:port") contains no '|', so the slot and seed start after the next one.
+        var afterPrefix = stored.AsSpan(LegacySessionIdentityPrefix.Length);
+        var separator = afterPrefix.IndexOf('|');
+        return separator >= 0 &&
+               afterPrefix[(separator + 1)..].SequenceEqual(current.AsSpan(SessionIdentityPrefix.Length));
+    }
 
     public async Task<long> PrepareForSessionAsync(
         string sessionIdentity,
@@ -78,10 +119,19 @@ internal sealed class CheckStore
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            if (!string.Equals(_sessionIdentity, sessionIdentity, StringComparison.Ordinal))
+            if (IsSameSession(_sessionIdentity, sessionIdentity))
+            {
+                if (!string.Equals(_sessionIdentity, sessionIdentity, StringComparison.Ordinal))
+                {
+                    // Same game stored under the legacy format: keep its progress and store the new identity.
+                    _sessionIdentity = sessionIdentity;
+                    await SaveAsync(cancellationToken);
+                }
+            }
+            else
             {
                 await resetForNewSession();
-                _locations.Clear();
+                lock (_locations) _locations.Clear();
                 _nextItemIndex = 0;
                 lock (_unlockedCharacterIndexes) _unlockedCharacterIndexes.Clear();
                 lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Clear();
@@ -181,7 +231,8 @@ internal sealed class CheckStore
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            if (!_locations.Add(locationId)) return false;
+            lock (_locations)
+                if (!_locations.Add(locationId)) return false;
             await SaveAsync(cancellationToken);
             return true;
         }
@@ -192,6 +243,8 @@ internal sealed class CheckStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporaryPath = _path + ".tmp";
+        HashSet<long> locations;
+        lock (_locations) locations = new HashSet<long>(_locations);
         HashSet<int> unlockedCharacters;
         lock (_unlockedCharacterIndexes) unlockedCharacters = new HashSet<int>(_unlockedCharacterIndexes);
         HashSet<int> unlockedVehicles;
@@ -206,7 +259,7 @@ internal sealed class CheckStore
         lock (_completedStoryChapterIndexes) completedStoryChapters = new HashSet<int>(_completedStoryChapterIndexes);
         var state = new StoredState
         {
-            Locations = _locations,
+            Locations = locations,
             NextItemIndex = _nextItemIndex,
             SessionIdentity = _sessionIdentity,
             UnlockedCharacterIndexes = unlockedCharacters,

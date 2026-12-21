@@ -25,11 +25,12 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
     private volatile bool _receiveEnded;
     private long _nextItemIndex;
     private CancellationTokenSource? _lifetime;
+    private int _disposed;
+    private readonly byte[] _receiveBuffer = new byte[8192];
 
     public ArchipelagoConnection(ILogger logger) => _logger = logger;
     public event Action<long, long, string, long>? ItemReceived;
     public event Action<long>? ItemIndexAdvanced;
-    public event Action? ItemStreamOutOfSync;
     public event Action? SessionConnected;
     public Task Completion
     {
@@ -40,11 +41,7 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
             return commandTask is null ? receiveTask : Task.WhenAll(receiveTask, commandTask);
         }
     }
-    public void SetNextItemIndex(long index) => _nextItemIndex = Math.Max(0, index);
-    public IReadOnlyCollection<long> CheckedLocations
-    {
-        get { lock (_locationsLock) return _checkedLocations.ToArray(); }
-    }
+    private void SetNextItemIndex(long index) => _nextItemIndex = Math.Max(0, index);
 
     public async Task ConnectAsync(Config config, Func<string, Task<long>>? prepareSession = null, CancellationToken cancellationToken = default)
     {
@@ -63,8 +60,9 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
             var seedName = roomInfo.TryGetProperty("seed_name", out var seed) ? seed.GetString() : null;
             if (string.IsNullOrWhiteSpace(seedName))
                 throw new InvalidDataException("Archipelago RoomInfo did not include a seed name; refusing to reuse saved item progress without a room identity.");
-            var server = CreateServerUri(config.Server).GetLeftPart(UriPartial.Authority).TrimEnd('/');
-            sessionIdentity = $"save-wipe-v1|{server}|{config.SlotName}|{seedName}";
+            // Slot and seed identify the game. The server address is left out: archipelago.gg moves a room
+            // to a new port when it wakes from idle, and that must not count as a new game and wipe progress.
+            sessionIdentity = CheckStore.CreateSessionIdentity(config.SlotName, seedName);
         }
 
         var connectPacket = new
@@ -206,7 +204,6 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
                 if (index > _nextItemIndex)
                 {
                     _logger.WriteLine($"ReceivedItems index mismatch (expected {_nextItemIndex}, got {index}); requesting item sync.");
-                    ItemStreamOutOfSync?.Invoke();
                     _ = SendPacketAsync(new { cmd = "Sync" }, _lifetime?.Token ?? CancellationToken.None);
                     return;
                 }
@@ -216,7 +213,15 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
                     if (item.TryGetProperty("item", out var id) && id.TryGetInt64(out var itemId) &&
                         item.TryGetProperty("player", out var player) && player.TryGetInt64(out var playerId) &&
                         item.TryGetProperty("location", out var location) && location.TryGetInt64(out var locationId))
-                        ItemReceived?.Invoke(itemId, playerId, GameName, locationId);
+                    {
+                        // A handler failure must not end the session: the command loop would stop, the
+                        // connection would drop, and the same item would fail again on every reconnect.
+                        try { ItemReceived?.Invoke(itemId, playerId, GameName, locationId); }
+                        catch (Exception exception)
+                        {
+                            _logger.WriteLine($"Could not apply received item {itemId} (index {_nextItemIndex}): {exception.Message}");
+                        }
+                    }
                     _nextItemIndex++;
                     ItemIndexAdvanced?.Invoke(_nextItemIndex);
                 }
@@ -320,29 +325,44 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
 
     private async Task<JsonDocument?> ReceivePacketAsync(CancellationToken token)
     {
-        var buffer = new byte[8192];
+        // Only the receive loop calls this, so the shared buffer is never used concurrently.
         using var message = new MemoryStream();
         WebSocketReceiveResult result;
         do
         {
-            result = await _socket.ReceiveAsync(buffer, token);
+            result = await _socket.ReceiveAsync(_receiveBuffer, token);
             if (result.MessageType == WebSocketMessageType.Close) return null;
             if (result.MessageType != WebSocketMessageType.Text) throw new InvalidDataException("Archipelago sent a non-text WebSocket message.");
-            message.Write(buffer, 0, result.Count);
+            message.Write(_receiveBuffer, 0, result.Count);
         } while (!result.EndOfMessage);
         return JsonDocument.Parse(message.ToArray());
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _lifetime?.Cancel();
-        if (_receiveTask is not null) try { await _receiveTask; } catch (OperationCanceledException) { }
-        if (_commandTask is not null) try { await _commandTask; } catch (OperationCanceledException) { }
+        // Faults from these tasks were already surfaced through Completion. Rethrowing them here
+        // would escape the caller's finally block and end its reconnect loop.
+        await AwaitIgnoringFaultsAsync(_receiveTask);
+        await AwaitIgnoringFaultsAsync(_commandTask);
         if (_socket.State == WebSocketState.Open)
-            await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Mod unloading", CancellationToken.None);
+        {
+            // A server that never answers the close handshake must not hang shutdown or reconnecting.
+            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try { await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Mod unloading", closeTimeout.Token); }
+            catch (Exception exception) when (exception is WebSocketException or OperationCanceledException) { }
+        }
         _socket.Dispose();
         _lifetime?.Dispose();
         _sendLock.Dispose();
         _commandSignal.Dispose();
+    }
+
+    private static async Task AwaitIgnoringFaultsAsync(Task? task)
+    {
+        if (task is null) return;
+        try { await task; }
+        catch (Exception) { }
     }
 }

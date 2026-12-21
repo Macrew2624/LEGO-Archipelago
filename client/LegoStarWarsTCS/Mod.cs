@@ -158,7 +158,11 @@ public class Mod : ModBase // <= Do not Remove.
         // If you want to implement e.g. unload support in your mod,
         // and some other neat features, override the methods in ModBase.
 
-        if (_configuration.ConnectOnLaunch)
+        // Without a recognized build no received item can take effect, and connecting would still
+        // advance the item index, losing those items for good. Stay offline instead.
+        if (_configuration.ConnectOnLaunch && !_recognizedGameBuild)
+            _logger.WriteLine($"[{_modConfig.ModId}] Not connecting to Archipelago: received items cannot be applied to an unrecognized game executable.");
+        else if (_configuration.ConnectOnLaunch)
             _ = ConnectToArchipelagoAsync(_configuration);
     }
 
@@ -173,9 +177,9 @@ public class Mod : ModBase // <= Do not Remove.
 
     public override void Disposing()
     {
+        // Cancelling ends the connect loop, whose finally block disposes the active connection.
+        // Disposing it here as well would race that block.
         _lifetime.Cancel();
-        if (_archipelagoConnection is not null)
-            _ = _archipelagoConnection.DisposeAsync();
     }
 
     private async Task ConnectToArchipelagoAsync(Config configuration)
@@ -189,19 +193,20 @@ public class Mod : ModBase // <= Do not Remove.
         while (!_lifetime.IsCancellationRequested)
         {
             var connection = new ArchipelagoConnection(_logger);
-            await _connectionLock.WaitAsync(_lifetime.Token);
-            try { _archipelagoConnection = connection; }
-            finally { _connectionLock.Release(); }
             connection.ItemReceived += ApplyReceivedItem;
-                    connection.SessionConnected += () =>
-                    {
-                        _playableUnlockRandomizationActive = true;
-                        _logger.WriteLine($"[{_modConfig.ModId}] Authenticated session active; randomized unlock enforcement is now enabled.");
-                    };
-            connection.ItemIndexAdvanced += index => _ = _checkStore.SetNextItemIndexAsync(index, _lifetime.Token);
+            connection.SessionConnected += () =>
+            {
+                _playableUnlockRandomizationActive = true;
+                _logger.WriteLine($"[{_modConfig.ModId}] Authenticated session active; randomized unlock enforcement is now enabled.");
+            };
+            connection.ItemIndexAdvanced += index => _ = PersistNextItemIndexAsync(index);
 
             try
             {
+                await _connectionLock.WaitAsync(_lifetime.Token);
+                try { _archipelagoConnection = connection; }
+                finally { _connectionLock.Release(); }
+
                 await connection.ConnectAsync(configuration,
                     async identity =>
                     {
@@ -236,6 +241,16 @@ public class Mod : ModBase // <= Do not Remove.
                 try { await Task.Delay(TimeSpan.FromSeconds(5), _lifetime.Token); }
                 catch (OperationCanceledException) { }
             }
+        }
+    }
+
+    private async Task PersistNextItemIndexAsync(long index)
+    {
+        try { await _checkStore.SetNextItemIndexAsync(index, _lifetime.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            _logger.WriteLine($"[{_modConfig.ModId}] Could not save received item progress: {exception.Message}");
         }
     }
 
@@ -339,9 +354,18 @@ public class Mod : ModBase // <= Do not Remove.
             if (_archipelagoConnection is not null)
             {
                 _logger.WriteLine($"[{_modConfig.ModId}] Check found: {locationName} (sending to Archipelago).");
-                await _archipelagoConnection.SendLocationCheckAsync(locationId, cancellationToken);
-                if (HasReportedAllCurrentChecks())
-                    await _archipelagoConnection.ReportGoalCompletionAsync(cancellationToken);
+                try
+                {
+                    await _archipelagoConnection.SendLocationCheckAsync(locationId, cancellationToken);
+                    if (HasReportedAllCurrentChecks())
+                        await _archipelagoConnection.ReportGoalCompletionAsync(cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // The check is already saved and is replayed on reconnect. Letting this escape
+                    // would stop the game state probe that called us.
+                    _logger.WriteLine($"[{_modConfig.ModId}] Could not send {locationName} now; it will be sent after reconnecting: {exception.Message}");
+                }
             }
             else
                 _logger.WriteLine($"[{_modConfig.ModId}] Check found: {locationName} (saved locally; will send after reconnecting).");
