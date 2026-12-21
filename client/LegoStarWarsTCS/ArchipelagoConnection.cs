@@ -1,0 +1,348 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using LegoStarWarsTCS.Configuration;
+using Reloaded.Mod.Interfaces;
+
+namespace LegoStarWarsTCS;
+
+/// <summary>Archipelago websocket session and basic protocol state.</summary>
+internal sealed class ArchipelagoConnection : IAsyncDisposable
+{
+    private const string GameName = "Lego Star Wars: The Complete Saga";
+    private const int ClientGoalStatus = 30;
+    private static readonly TimeSpan ProtocolResponseTimeout = TimeSpan.FromSeconds(30);
+    private ClientWebSocket _socket = new();
+    private readonly ILogger _logger;
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly SemaphoreSlim _commandSignal = new(0);
+    private readonly Queue<JsonElement> _commands = new();
+    private readonly object _commandLock = new();
+    private readonly HashSet<long> _checkedLocations = new();
+    private readonly object _locationsLock = new();
+    private Task? _receiveTask;
+    private Task? _commandTask;
+    private volatile bool _receiveEnded;
+    private long _nextItemIndex;
+    private CancellationTokenSource? _lifetime;
+
+    public ArchipelagoConnection(ILogger logger) => _logger = logger;
+    public event Action<long, long, string, long>? ItemReceived;
+    public event Action<long>? ItemIndexAdvanced;
+    public event Action? ItemStreamOutOfSync;
+    public event Action? SessionConnected;
+    public Task Completion
+    {
+        get
+        {
+            var receiveTask = _receiveTask ?? Task.CompletedTask;
+            var commandTask = _commandTask;
+            return commandTask is null ? receiveTask : Task.WhenAll(receiveTask, commandTask);
+        }
+    }
+    public void SetNextItemIndex(long index) => _nextItemIndex = Math.Max(0, index);
+    public IReadOnlyCollection<long> CheckedLocations
+    {
+        get { lock (_locationsLock) return _checkedLocations.ToArray(); }
+    }
+
+    public async Task ConnectAsync(Config config, Func<string, Task<long>>? prepareSession = null, CancellationToken cancellationToken = default)
+    {
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var token = _lifetime.Token;
+        var serverAddress = CreateServerUri(config.Server);
+        _logger.WriteLine($"Connecting to Archipelago at {serverAddress.GetLeftPart(UriPartial.Authority)}.");
+        await ConnectWebSocketAsync(serverAddress, token);
+        _logger.WriteLine("Archipelago WebSocket opened; waiting for RoomInfo.");
+        _receiveTask = Task.Run(() => ReceiveLoopAsync(token), token);
+        var roomInfo = await WaitForCommandAsync("RoomInfo", token);
+        _logger.WriteLine("Archipelago RoomInfo received; preparing authenticated slot connection.");
+        var sessionIdentity = (string?)null;
+        if (prepareSession is not null)
+        {
+            var seedName = roomInfo.TryGetProperty("seed_name", out var seed) ? seed.GetString() : null;
+            if (string.IsNullOrWhiteSpace(seedName))
+                throw new InvalidDataException("Archipelago RoomInfo did not include a seed name; refusing to reuse saved item progress without a room identity.");
+            var server = CreateServerUri(config.Server).GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            sessionIdentity = $"save-wipe-v1|{server}|{config.SlotName}|{seedName}";
+        }
+
+        var connectPacket = new
+        {
+            cmd = "Connect", password = string.IsNullOrWhiteSpace(config.Password) ? null : config.Password,
+            game = GameName, name = config.SlotName, uuid = Guid.NewGuid().ToString(),
+            version = new { major = 0, minor = 6, build = 0, @class = "Version" },
+            tags = Array.Empty<string>(), items_handling = 7, slot_data = false
+        };
+        var connectDiagnostic = JsonSerializer.Serialize(new[] { connectPacket });
+        _logger.WriteLine($"Sending Archipelago Connect packet: {RedactPassword(connectDiagnostic)}");
+        await SendPacketAsync(connectPacket, token);
+        _logger.WriteLine("Archipelago Connect packet sent; waiting for authenticated Connected response.");
+
+        using var connectedTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        connectedTimeout.CancelAfter(ProtocolResponseTimeout);
+        while (true)
+        {
+            JsonElement command;
+            try { command = await ReadCommandAsync(connectedTimeout.Token); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Archipelago did not send an authenticated Connected response within {ProtocolResponseTimeout.TotalSeconds:0} seconds after Connect.");
+            }
+            var name = GetCommandName(command);
+            if (name == "ConnectionRefused")
+                throw new InvalidOperationException($"Archipelago refused the connection: {command}");
+            if (name == "Connected")
+            {
+                if (prepareSession is not null && sessionIdentity is not null)
+                {
+                    SetNextItemIndex(await prepareSession(sessionIdentity));
+                }
+                if (command.TryGetProperty("checked_locations", out var locations))
+                    AddLocations(locations);
+                _logger.WriteLine($"Authenticated with Archipelago as '{config.SlotName}'.");
+                SessionConnected?.Invoke();
+                // Continue draining the receive queue for the lifetime of this session.
+                // Messages received immediately after Connected may already be queued.
+                _commandTask = Task.Run(() => ProcessCommandsAsync(token), token);
+                return;
+            }
+            ProcessCommand(command);
+        }
+    }
+
+    public async Task SendLocationCheckAsync(long locationId, CancellationToken cancellationToken = default)
+    {
+        lock (_locationsLock) if (_checkedLocations.Contains(locationId)) return;
+        await SendPacketAsync(new { cmd = "LocationChecks", locations = new[] { locationId } }, cancellationToken);
+        lock (_locationsLock) _checkedLocations.Add(locationId);
+    }
+
+    public async Task ReplayLocationChecksAsync(IEnumerable<long> locationIds, CancellationToken cancellationToken = default)
+    {
+        HashSet<long> checkedLocations;
+        lock (_locationsLock) checkedLocations = new HashSet<long>(_checkedLocations);
+        var pending = locationIds.Where(id => !checkedLocations.Contains(id)).Distinct().ToArray();
+        if (pending.Length == 0) return;
+        await SendPacketAsync(new { cmd = "LocationChecks", locations = pending }, cancellationToken);
+        lock (_locationsLock) foreach (var id in pending) _checkedLocations.Add(id);
+    }
+
+    public Task ReportGoalCompletionAsync(CancellationToken cancellationToken = default) =>
+        SendPacketAsync(new { cmd = "StatusUpdate", status = ClientGoalStatus }, cancellationToken);
+
+    private async Task ReceiveLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested && _socket.State == WebSocketState.Open)
+            {
+                using var packet = await ReceivePacketAsync(token);
+                if (packet is null) break;
+                if (packet.RootElement.ValueKind != JsonValueKind.Array) continue;
+                foreach (var entry in packet.RootElement.EnumerateArray())
+                {
+                    var command = entry.Clone();
+                    _logger.WriteLine($"Received Archipelago packet: {GetCommandName(command) ?? "(missing cmd)"}");
+                    lock (_commandLock) _commands.Enqueue(command);
+                    _commandSignal.Release();
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception) { _logger.WriteLine($"Archipelago receive loop ended: {exception.Message}"); }
+        finally
+        {
+            // Wake a waiting command reader so it can observe that the socket ended.
+            _receiveEnded = true;
+            _commandSignal.Release();
+        }
+    }
+
+    private async Task ProcessCommandsAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            var command = await ReadCommandAsync(token);
+            ProcessCommand(command);
+        }
+    }
+
+    private async Task<JsonElement> WaitForCommandAsync(string name, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(ProtocolResponseTimeout);
+        while (true)
+        {
+            JsonElement command;
+            try { command = await ReadCommandAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Archipelago did not send {name} within {ProtocolResponseTimeout.TotalSeconds:0} seconds after the WebSocket opened.");
+            }
+            if (GetCommandName(command) == name) return command;
+            ProcessCommand(command);
+        }
+    }
+
+    private async Task<JsonElement> ReadCommandAsync(CancellationToken token)
+    {
+        while (true)
+        {
+            await _commandSignal.WaitAsync(token);
+            lock (_commandLock) if (_commands.TryDequeue(out var command)) return command;
+            if (_receiveEnded)
+                throw new EndOfStreamException("Archipelago closed the WebSocket connection.");
+        }
+    }
+
+    private void ProcessCommand(JsonElement command)
+    {
+        switch (GetCommandName(command))
+        {
+            case "ReceivedItems":
+                if (!command.TryGetProperty("index", out var indexElement) || !indexElement.TryGetInt64(out var index)) return;
+                if (!command.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) return;
+                if (index > _nextItemIndex)
+                {
+                    _logger.WriteLine($"ReceivedItems index mismatch (expected {_nextItemIndex}, got {index}); requesting item sync.");
+                    ItemStreamOutOfSync?.Invoke();
+                    _ = SendPacketAsync(new { cmd = "Sync" }, _lifetime?.Token ?? CancellationToken.None);
+                    return;
+                }
+                var skip = (int)Math.Min(_nextItemIndex - index, items.GetArrayLength());
+                foreach (var item in items.EnumerateArray().Skip(skip))
+                {
+                    if (item.TryGetProperty("item", out var id) && id.TryGetInt64(out var itemId) &&
+                        item.TryGetProperty("player", out var player) && player.TryGetInt64(out var playerId) &&
+                        item.TryGetProperty("location", out var location) && location.TryGetInt64(out var locationId))
+                        ItemReceived?.Invoke(itemId, playerId, GameName, locationId);
+                    _nextItemIndex++;
+                    ItemIndexAdvanced?.Invoke(_nextItemIndex);
+                }
+                break;
+            case "RoomUpdate":
+                if (command.TryGetProperty("checked_locations", out var checkedLocations)) AddLocations(checkedLocations);
+                break;
+            case "PrintJSON":
+            case "Print": _logger.WriteLine($"[Archipelago] {command}"); break;
+            case "InvalidPacket":
+                _logger.WriteLine($"Archipelago rejected a packet as invalid: {command}");
+                break;
+        }
+    }
+
+    private void AddLocations(JsonElement locations)
+    {
+        if (locations.ValueKind != JsonValueKind.Array) return;
+        lock (_locationsLock)
+            foreach (var value in locations.EnumerateArray())
+                if (value.TryGetInt64(out var id)) _checkedLocations.Add(id);
+    }
+
+    private static string? GetCommandName(JsonElement command) =>
+        command.TryGetProperty("cmd", out var cmd) ? cmd.GetString() : null;
+
+    private static string RedactPassword(string packet)
+    {
+        using var document = JsonDocument.Parse(packet);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() == 0) return packet;
+        var command = root[0];
+        var fields = new Dictionary<string, object?>();
+        foreach (var field in command.EnumerateObject())
+            fields[field.Name] = field.NameEquals("password") ? "<redacted>" : field.Value.Clone();
+        return JsonSerializer.Serialize(new[] { fields });
+    }
+
+    private async Task ConnectWebSocketAsync(Uri address, CancellationToken token)
+    {
+        _socket = CreateWebSocket();
+        try
+        {
+            await ConnectWithTimeoutAsync(_socket, address, token);
+        }
+        catch (Exception exception) when (address.Scheme == "ws" && !token.IsCancellationRequested &&
+                                           exception is WebSocketException or HttpRequestException or TimeoutException)
+        {
+            // Archipelago's standard client retries a plain ws:// address with wss:// when
+            // the endpoint responds like a TLS-only server. Hosted rooms can require this.
+            _logger.WriteLine($"Plain WebSocket handshake failed ({exception.Message}); retrying {address.Host}:{address.Port} with TLS.");
+            _socket.Dispose();
+            _socket = CreateWebSocket();
+            var secureAddress = new UriBuilder(address) { Scheme = "wss" }.Uri;
+            await ConnectWithTimeoutAsync(_socket, secureAddress, token);
+        }
+    }
+
+    private static async Task ConnectWithTimeoutAsync(ClientWebSocket socket, Uri address, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            await socket.ConnectAsync(address, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException($"WebSocket connection to {address} timed out after 15 seconds.");
+        }
+    }
+
+    private static ClientWebSocket CreateWebSocket()
+    {
+        // Keep the handshake compatible with the .NET WebSocket defaults. Custom
+        // per-message deflate negotiation previously caused the local AP server to
+        // accept RoomInfo but never answer the subsequent Connect packet.
+        return new ClientWebSocket();
+    }
+
+    private static Uri CreateServerUri(string server)
+    {
+        var address = server.Trim();
+        if (string.IsNullOrWhiteSpace(address)) throw new ArgumentException("Archipelago server address is empty.", nameof(server));
+        if (!address.Contains("://", StringComparison.Ordinal)) address = $"ws://{address}";
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || (uri.Scheme != "ws" && uri.Scheme != "wss"))
+            throw new ArgumentException("Server must be host:port or a ws:// / wss:// address.", nameof(server));
+        return uri;
+    }
+
+    private async Task SendPacketAsync<T>(T packet, CancellationToken token)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[] { packet }));
+        await _sendLock.WaitAsync(token);
+        try
+        {
+            await _socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, WebSocketMessageFlags.EndOfMessage, token);
+        }
+        finally { _sendLock.Release(); }
+    }
+
+    private async Task<JsonDocument?> ReceivePacketAsync(CancellationToken token)
+    {
+        var buffer = new byte[8192];
+        using var message = new MemoryStream();
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await _socket.ReceiveAsync(buffer, token);
+            if (result.MessageType == WebSocketMessageType.Close) return null;
+            if (result.MessageType != WebSocketMessageType.Text) throw new InvalidDataException("Archipelago sent a non-text WebSocket message.");
+            message.Write(buffer, 0, result.Count);
+        } while (!result.EndOfMessage);
+        return JsonDocument.Parse(message.ToArray());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _lifetime?.Cancel();
+        if (_receiveTask is not null) try { await _receiveTask; } catch (OperationCanceledException) { }
+        if (_commandTask is not null) try { await _commandTask; } catch (OperationCanceledException) { }
+        if (_socket.State == WebSocketState.Open)
+            await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Mod unloading", CancellationToken.None);
+        _socket.Dispose();
+        _lifetime?.Dispose();
+        _sendLock.Dispose();
+        _commandSignal.Dispose();
+    }
+}

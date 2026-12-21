@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoStarWarsTCS",
+  "ModName": "LEGO Star Wars TCS Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "1.0.0",
+  "ModDescription": "Archipelago client mod for LEGO Star Wars: The Complete Saga",
+  "ModDll": "LegoStarWarsTCS.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoStarWarsTCS.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legostarwarssaga.exe", "legostarwarssaga.exe_dup" ],
+  "ProjectUrl": ""
+}

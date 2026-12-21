@@ -1,0 +1,27 @@
+# LEGO Archipelago
+
+An Archipelago world and Reloaded II client for LEGO games, starting with **LEGO Star Wars: The Complete Saga** on Steam.
+
+## Project layout
+
+- `worlds/lego_star_wars_tcs/` — Python world scaffold with 432 Free Play collectible locations.
+- `client/LegoStarWarsTCS/` — Reloaded II C# mod with an Archipelago WebSocket client.
+
+## Current status
+
+The Python world exposes Story Completion, 12 Free Play collectible, and Challenge Completion checks per chapter, plus 89 Characters shop purchases (including Indiana Jones), 44 Extras shop purchases, 55 Story/Anakin's Flight character/vehicle unlock checks, the Indiana Jones Trailer check, and the All Minikits Slave I check, for 694 checks total. The level completion checks come from characters and vehicles declared as playable in the extracted chapter scripts and collectible as Story unlocks (plus Anakin's Flight for Naboo Starfighter). Story, Free Play, and Challenge unlocks, 124 character unlocks, and 21 selectable vehicle unlocks are shuffled among the checks. Episode I Chapter 1 is the starting chapter; the goal requires every check, including all 36 Challenge Completion checks. Random colored stud items (`Silver Stud` 10, `Gold Stud` 100, `Blue Stud` 1,000, `Purple Stud` 10,000) fill remaining locations, and no Gold Brick locations are added.
+
+The C# client can connect and authenticate with an Archipelago room, continuously process server messages, send location checks, track server-acknowledged checks, and persist local checks, item cursor, and unlock state under the user's Local AppData directory. It retries dropped connections and replays saved checks after reconnecting. The opt-in detector reports Story, Free Play collectibles, Challenge, both shop purchase categories, Story/Anakin's Flight/All-Minikits unlock checks, and the Indiana Jones Trailer check. After all 694 checks have been reported, it sends Archipelago's goal status. Chapter and mode unlock items gate access; character and vehicle items unlock their mapped save entries; colored stud items add 10, 100, 1,000, or 10,000 to the saved wallet (and generic `Studs` items pick randomly among those four values).
+
+The detector uses addresses from the Archipelago TCS reference client and is gated by the recognized Steam executable hash, 32-bit process, and expected image base. Negotiations and Invasion of Naboo were verified live through tally detection, location reporting, and the server's item response. Story and Challenge mode guards were also observed working.
+
+## Build the client
+
+Build with .NET 9 and set `RELOADEDIIMODS` to the desired Reloaded II Mods output folder:
+
+```powershell
+$env:RELOADEDIIMODS = 'C:\path\to\Reloaded-II\Mods'
+dotnet build .\client\LegoStarWarsTCS\LegoStarWarsTCS.csproj
+```
+
+World development requires an Archipelago source checkout or compatible development installation. A seed was generated with Archipelago 0.6.9; broader logic validation has not yet been run.

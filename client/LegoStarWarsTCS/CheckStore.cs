@@ -1,0 +1,222 @@
+using System.Text.Json;
+
+namespace LegoStarWarsTCS;
+
+/// <summary>Persists locally detected location checks between game launches.</summary>
+internal sealed class CheckStore
+{
+    private readonly string _path;
+    private readonly HashSet<long> _locations;
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private long _nextItemIndex;
+    private string? _sessionIdentity;
+    private readonly HashSet<int> _unlockedCharacterIndexes = new();
+    private readonly HashSet<int> _unlockedVehicleIndexes = new();
+    private readonly HashSet<int> _unlockedChapterIndexes = new();
+    private readonly HashSet<int> _unlockedFreePlayChapterIndexes = new();
+    private readonly HashSet<int> _unlockedChallengeChapterIndexes = new();
+    private readonly HashSet<int> _completedStoryChapterIndexes = new();
+
+    private sealed class StoredState
+    {
+        public HashSet<long> Locations { get; set; } = new();
+        public long NextItemIndex { get; set; }
+        public string? SessionIdentity { get; set; }
+        public HashSet<int> UnlockedCharacterIndexes { get; set; } = new();
+        public HashSet<int> UnlockedVehicleIndexes { get; set; } = new();
+        public HashSet<int> UnlockedChapterIndexes { get; set; } = new();
+        public HashSet<int> UnlockedFreePlayChapterIndexes { get; set; } = new();
+        public HashSet<int> UnlockedChallengeChapterIndexes { get; set; } = new();
+        public HashSet<int> CompletedStoryChapterIndexes { get; set; } = new();
+    }
+
+    public CheckStore(string? path = null)
+    {
+        _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "LEGO-Archipelago", "checked-locations.json");
+        try
+        {
+            if (File.Exists(_path))
+            {
+                var json = File.ReadAllText(_path);
+                try
+                {
+                    var state = JsonSerializer.Deserialize<StoredState>(json);
+                    if (state is not null)
+                    {
+                        _locations = state.Locations;
+                        _nextItemIndex = Math.Max(0, state.NextItemIndex);
+                        _sessionIdentity = state.SessionIdentity;
+                        _unlockedCharacterIndexes.UnionWith(state.UnlockedCharacterIndexes);
+                        _unlockedVehicleIndexes.UnionWith(state.UnlockedVehicleIndexes);
+                        _unlockedChapterIndexes.UnionWith(state.UnlockedChapterIndexes);
+                        _unlockedFreePlayChapterIndexes.UnionWith(state.UnlockedFreePlayChapterIndexes);
+                        _unlockedChallengeChapterIndexes.UnionWith(state.UnlockedChallengeChapterIndexes);
+                        _completedStoryChapterIndexes.UnionWith(state.CompletedStoryChapterIndexes);
+                        return;
+                    }
+                }
+                catch (JsonException) { }
+                _locations = JsonSerializer.Deserialize<HashSet<long>>(json) ?? new HashSet<long>();
+            }
+            else _locations = new HashSet<long>();
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            _locations = new HashSet<long>();
+        }
+    }
+
+    public IReadOnlyCollection<long> Locations => _locations.ToArray();
+    public long NextItemIndex => _nextItemIndex;
+
+    public async Task<long> PrepareForSessionAsync(
+        string sessionIdentity,
+        Func<Task> resetForNewSession,
+        CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!string.Equals(_sessionIdentity, sessionIdentity, StringComparison.Ordinal))
+            {
+                await resetForNewSession();
+                _locations.Clear();
+                _nextItemIndex = 0;
+                lock (_unlockedCharacterIndexes) _unlockedCharacterIndexes.Clear();
+                lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Clear();
+                lock (_unlockedChapterIndexes) _unlockedChapterIndexes.Clear();
+                lock (_unlockedFreePlayChapterIndexes) _unlockedFreePlayChapterIndexes.Clear();
+                lock (_unlockedChallengeChapterIndexes) _unlockedChallengeChapterIndexes.Clear();
+                lock (_completedStoryChapterIndexes) _completedStoryChapterIndexes.Clear();
+                _sessionIdentity = sessionIdentity;
+                await SaveAsync(cancellationToken);
+                return _nextItemIndex;
+            }
+            return _nextItemIndex;
+        }
+        finally { _lock.Release(); }
+    }
+    public IReadOnlyCollection<int> UnlockedCharacterIndexes
+    {
+        get { lock (_unlockedCharacterIndexes) return _unlockedCharacterIndexes.ToArray(); }
+    }
+
+    public IReadOnlyCollection<int> UnlockedPlayableItemIndexes
+    {
+        get
+        {
+            lock (_unlockedCharacterIndexes)
+            lock (_unlockedVehicleIndexes)
+                return _unlockedCharacterIndexes.Concat(_unlockedVehicleIndexes).Distinct().ToArray();
+        }
+    }
+
+    public IReadOnlyCollection<int> UnlockedChapterIndexes
+    {
+        get { lock (_unlockedChapterIndexes) return _unlockedChapterIndexes.ToArray(); }
+    }
+
+    public void AddUnlockedChapter(int chapterIndex)
+    {
+        lock (_unlockedChapterIndexes) _unlockedChapterIndexes.Add(chapterIndex);
+    }
+
+    public IReadOnlyCollection<int> UnlockedFreePlayChapterIndexes
+    {
+        get { lock (_unlockedFreePlayChapterIndexes) return _unlockedFreePlayChapterIndexes.ToArray(); }
+    }
+
+    public IReadOnlyCollection<int> UnlockedChallengeChapterIndexes
+    {
+        get { lock (_unlockedChallengeChapterIndexes) return _unlockedChallengeChapterIndexes.ToArray(); }
+    }
+
+    public IReadOnlyCollection<int> CompletedStoryChapterIndexes
+    {
+        get { lock (_completedStoryChapterIndexes) return _completedStoryChapterIndexes.ToArray(); }
+    }
+
+    public async Task MarkStoryChapterCompletedAsync(int chapterIndex, CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            lock (_completedStoryChapterIndexes)
+                if (!_completedStoryChapterIndexes.Add(chapterIndex)) return;
+            await SaveAsync(cancellationToken);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public void AddUnlockedFreePlayChapter(int chapterIndex)
+    {
+        lock (_unlockedFreePlayChapterIndexes) _unlockedFreePlayChapterIndexes.Add(chapterIndex);
+    }
+
+    public void AddUnlockedChallengeChapter(int chapterIndex)
+    {
+        lock (_unlockedChallengeChapterIndexes) _unlockedChallengeChapterIndexes.Add(chapterIndex);
+    }
+
+    public void AddUnlockedCharacter(int characterIndex)
+    {
+        lock (_unlockedCharacterIndexes) _unlockedCharacterIndexes.Add(characterIndex);
+    }
+
+    public void AddUnlockedVehicle(int vehicleIndex)
+    {
+        lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Add(vehicleIndex);
+    }
+
+    public async Task SetNextItemIndexAsync(long nextItemIndex, CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try { _nextItemIndex = Math.Max(_nextItemIndex, nextItemIndex); await SaveAsync(cancellationToken); }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<bool> AddAsync(long locationId, CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_locations.Add(locationId)) return false;
+            await SaveAsync(cancellationToken);
+            return true;
+        }
+        finally { _lock.Release(); }
+    }
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        var temporaryPath = _path + ".tmp";
+        HashSet<int> unlockedCharacters;
+        lock (_unlockedCharacterIndexes) unlockedCharacters = new HashSet<int>(_unlockedCharacterIndexes);
+        HashSet<int> unlockedVehicles;
+        lock (_unlockedVehicleIndexes) unlockedVehicles = new HashSet<int>(_unlockedVehicleIndexes);
+        HashSet<int> unlockedChapters;
+        lock (_unlockedChapterIndexes) unlockedChapters = new HashSet<int>(_unlockedChapterIndexes);
+        HashSet<int> unlockedFreePlayChapters;
+        lock (_unlockedFreePlayChapterIndexes) unlockedFreePlayChapters = new HashSet<int>(_unlockedFreePlayChapterIndexes);
+        HashSet<int> unlockedChallengeChapters;
+        lock (_unlockedChallengeChapterIndexes) unlockedChallengeChapters = new HashSet<int>(_unlockedChallengeChapterIndexes);
+        HashSet<int> completedStoryChapters;
+        lock (_completedStoryChapterIndexes) completedStoryChapters = new HashSet<int>(_completedStoryChapterIndexes);
+        var state = new StoredState
+        {
+            Locations = _locations,
+            NextItemIndex = _nextItemIndex,
+            SessionIdentity = _sessionIdentity,
+            UnlockedCharacterIndexes = unlockedCharacters,
+            UnlockedVehicleIndexes = unlockedVehicles,
+            UnlockedChapterIndexes = unlockedChapters,
+            UnlockedFreePlayChapterIndexes = unlockedFreePlayChapters,
+            UnlockedChallengeChapterIndexes = unlockedChallengeChapters,
+            CompletedStoryChapterIndexes = completedStoryChapters,
+        };
+        await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(state), cancellationToken);
+        File.Move(temporaryPath, _path, true);
+    }
+}

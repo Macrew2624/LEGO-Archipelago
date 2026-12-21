@@ -1,0 +1,25 @@
+"""Selectable vehicle unlock indices extracted from the Steam game data files."""
+
+VEHICLE_SAVE_INDICES = {
+    'newanakinspod': 259,
+    'naboostarfighter': 272,
+    'anakinsspeeder': 3,
+    'newrepublicgunship': 285,
+    'jedistarfighter_yellow_ep3': 221,
+    'jedistarfighter_red_ep3': 291,
+    'xwing': 36,
+    'ywing': 39,
+    'snowspeeder': 32,
+    'millenniumfalcon': 38,
+    'sebulbaspod': 261,
+    'zamsspeeder': 277,
+    'droidtrifighter': 292,
+    'vulturedroid': 293,
+    'clonearc': 295,
+    'tiefighter': 37,
+    'tieinterceptor': 128,
+    'tiefighterdarth': 182,
+    'tiebomber': 209,
+    'imperialshuttle': 198,
+    'slave1': 11,
+}

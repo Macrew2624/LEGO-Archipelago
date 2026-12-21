@@ -1,0 +1,647 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Reloaded.Mod.Interfaces;
+
+namespace LegoStarWarsTCS;
+
+/// <summary>Detects saved Free Play collectible checks and applies Studs in the recognized TCS Steam build.</summary>
+internal static class GameStateProbe
+{
+    // Addresses translated from the GOG map documented by the Archipelago TCS client.
+    private const int ImageBase = 0x00400000;
+    private const int CurrentArea = 0x007FD2C1;
+    private const int CharacterSwapEnabled = 0x0093B2A4;
+    private const int ChapterDoorMode = 0x0087951C;
+    private const int ChallengeMode = 0x00856C08;
+    private const int GameState = 0x00925394;
+    private const int SaveStudCount = 0x0086E4DC;
+    private const int UnlockedCharacters = 0x0086E5C0;
+    private const int CharacterShopPurchaseFlags = 0x0086E4A8;
+    private const int CharacterShopPurchaseFlagBytes = 12;
+    private const int ExtraShopPurchaseFlags = 0x0086E4B8;
+    private const int ExtraShopPurchaseFlagBytes = 6;
+    private const int IndyTrailerWatchedAddress = 0x0086E4E5;
+    private const int AnakinsFlightSaveDataAddress = 0x0086E3AC;
+    private const int ActiveShopTypeAddress = 0x008801AC;
+    private const int CharacterShopActiveIndexAddress = 0x0087BDF8;
+    private const byte CantinaShopGameState = 8;
+    private const byte CharactersShopType = 1;
+    private const long FirstLocationId = 1_234_568_000;
+    private const long FirstStoryLocationId = 1_234_569_000;
+    private const long FirstChallengeLocationId = 1_234_570_000;
+    private const long FirstShopPurchaseLocationId = 1_234_571_000;
+    private const int ShopPurchaseLocationCount = 89;
+    private const long FirstExtraShopPurchaseLocationId = 1_234_572_000;
+    private const int ExtraShopPurchaseLocationCount = 44;
+    private const long FirstLevelUnlockLocationId = 1_234_573_000;
+    private const int AnakinsFlightUnlockOffset = 54;
+    private const long FirstSpecialUnlockLocationId = 1_234_574_000;
+    private static readonly IReadOnlyDictionary<int, int[]> LevelCompletionUnlockOffsets = new Dictionary<int, int[]>
+    {
+        [0] = new[] { 0 }, [1] = new[] { 1 }, [2] = new[] { 2, 3 }, [3] = new[] { 4 },
+        [4] = new[] { 3, 5, 6, 7 }, [5] = Array.Empty<int>(), [6] = new[] { 8 },
+        [7] = new[] { 9, 10 }, [8] = new[] { 11, 12, 6, 13 }, [9] = new[] { 14, 6, 9, 11, 15 },
+        [10] = new[] { 53 }, [11] = new[] { 9, 11, 16 }, [12] = new[] { 17, 18, 19, 20 },
+        [13] = new[] { 19, 20, 6, 21 }, [14] = new[] { 19, 22 }, [15] = new[] { 16, 23 },
+        [16] = new[] { 19, 16 }, [17] = new[] { 19, 20 }, [18] = new[] { 24, 25, 26, 13, 6 },
+        [19] = new[] { 27, 28, 13, 6 }, [20] = new[] { 27, 28, 6, 13, 29, 23 },
+        [21] = new[] { 30, 31, 23, 6, 13, 28 }, [22] = new[] { 29, 23, 24, 27, 6, 13 },
+        [23] = new[] { 32, 33 }, [24] = new[] { 34 }, [25] = new[] { 35, 36, 13, 23 },
+        [26] = new[] { 37, 32 }, [27] = new[] { 38, 6, 39, 16 }, [28] = new[] { 40, 6 },
+        [29] = new[] { 41, 42, 23, 6, 13 }, [30] = new[] { 43, 23, 44, 13, 6, 45 },
+        [31] = new[] { 46, 44, 23, 45, 13, 6, 47 }, [32] = new[] { 48, 49 },
+        [33] = new[] { 50, 48, 6, 23, 13, 51 }, [34] = new[] { 44, 52 }, [35] = new[] { 37, 32 }
+    };
+    private const int ChecksPerChapter = 12;
+    private const uint MaximumStudCount = 4_000_000_000;
+    private const byte ChapterTallyState = 0;
+    private const byte PlayingState = 1;
+    private const byte InLevelCutsceneState = 2;
+
+    // Save-data bases are translated from the upstream GOG map to this Steam build (-0x20).
+    // The local world order matches all 36 chapter entries, including area 10 (Bounty Hunter Pursuit).
+    private static readonly IReadOnlyDictionary<byte, ChapterInfo> ChapterAreas = new Dictionary<byte, ChapterInfo>
+    {
+        [0] = new(0, 0x0086E0F4), [1] = new(1, 0x0086E100), [2] = new(2, 0x0086E10C),
+        [3] = new(3, 0x0086E118), [5] = new(4, 0x0086E130), [6] = new(5, 0x0086E13C),
+        [10] = new(6, 0x0086E16C), [11] = new(7, 0x0086E178), [12] = new(8, 0x0086E184),
+        [13] = new(9, 0x0086E190), [14] = new(10, 0x0086E19C), [16] = new(11, 0x0086E1B4),
+        [20] = new(12, 0x0086E1E4), [21] = new(13, 0x0086E1F0), [22] = new(14, 0x0086E1FC),
+        [23] = new(15, 0x0086E208), [24] = new(16, 0x0086E214), [25] = new(17, 0x0086E220),
+        [30] = new(18, 0x0086E25C), [31] = new(19, 0x0086E268), [32] = new(20, 0x0086E274),
+        [33] = new(21, 0x0086E280), [34] = new(22, 0x0086E28C), [35] = new(23, 0x0086E298),
+        [39] = new(24, 0x0086E2C8), [40] = new(25, 0x0086E2D4), [41] = new(26, 0x0086E2E0),
+        [42] = new(27, 0x0086E2EC), [43] = new(28, 0x0086E2F8), [44] = new(29, 0x0086E304),
+        [48] = new(30, 0x0086E334), [49] = new(31, 0x0086E340), [50] = new(32, 0x0086E34C),
+        [51] = new(33, 0x0086E358), [52] = new(34, 0x0086E364), [53] = new(35, 0x0086E370)
+    };
+    private static readonly IReadOnlyDictionary<int, int> ChapterIndexToSaveDataAddress =
+        ChapterAreas.Values.ToDictionary(chapter => chapter.ChapterIndex, chapter => chapter.SaveDataAddress);
+    internal static readonly int[] RandomizedCharacterSaveIndices = { 71, 99, 80, 98, 77, 8, 93, 75, 66, 97, 79, 12, 62, 78, 10, 74, 96, 73, 89, 16, 23, 207, 190, 28, 56, 33, 34, 29, 143, 24, 156, 157, 25, 35, 57, 27, 129, 201, 141, 161, 162, 26, 206, 223, 40, 17, 100, 67, 70, 68, 65, 276, 254, 101, 76, 269, 268, 61, 2, 304, 86, 280, 281, 95, 69, 81, 59, 94, 84, 82, 83, 85, 315, 316, 103, 64, 60, 72, 87, 88, 90, 91, 63, 92, 13, 20, 53, 9, 22, 51, 171, 172, 48, 49, 50, 14, 131, 142, 107, 58, 45, 204, 192, 158, 193, 205, 102, 185, 196, 212, 186, 7, 199, 194, 6, 211, 197, 213, 225, 195, 226, 227, 314, 317 };
+    internal static readonly int[] RandomizedVehicleSaveIndices = { 259, 272, 3, 285, 221, 291, 36, 39, 32, 38, 261, 277, 292, 293, 295, 37, 128, 182, 209, 198, 11 };
+    private static readonly int[] RandomizedPlayableSaveIndices = RandomizedCharacterSaveIndices
+        .Concat(RandomizedVehicleSaveIndices).Distinct().ToArray();
+    private static readonly int[] ShopSlotPlayableSaveIndices =
+    {
+        17, 100, 67, 70, 68, 65, 276, 254, 101, 76, 269, 268, 61, 2, 304, 86, 280, 281, 95, 69,
+        81, 59, 94, 84, 82, 83, 85, 315, 316, 103, 64, 60, 72, 87, 88, 90, 91, 63, 92, 13,
+        20, 53, 9, 22, 51, 171, 172, 48, 49, 50, 14, 131, 142, 107, 58, 45, 204, 192, 158, 193,
+        205, 102, 185, 196, 212, 186, 7, 199, 194, 6, 211, 197, 213, 225, 195, 226, 227, 314, 317, 261,
+        277, 292, 293, 295, 37, 128, 182, 209, 198
+    };
+    private static int _seedResetEpoch;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReadProcessMemory(
+        IntPtr process,
+        IntPtr address,
+        [Out] byte[] buffer,
+        nuint size,
+        out nuint bytesRead);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WriteProcessMemory(
+        IntPtr process,
+        IntPtr address,
+        byte[] buffer,
+        nuint size,
+        out nuint bytesWritten);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    internal static void GrantWalletStuds(uint amount)
+    {
+        EnsureSupportedProcess();
+        var current = ReadUInt32(SaveStudCount);
+        var updated = (uint)Math.Min((ulong)MaximumStudCount, (ulong)current + amount);
+        var bytes = new byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, updated);
+        if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(SaveStudCount), bytes, (nuint)bytes.Length, out var written) ||
+            written != (nuint)bytes.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not update the saved Studs total.");
+    }
+
+    internal static void ResetRandomizedProgressForNewSeed()
+    {
+        EnsureSupportedProcess();
+        foreach (var chapter in ChapterAreas.Values)
+        {
+            // These mapped bytes hold level availability, completion, collectibles, and challenge completion.
+            foreach (var offset in new[] { 0, 1, 2, 3, 5, 6, 7 })
+                WriteByte(chapter.SaveDataAddress + offset, 0);
+        }
+        foreach (var offset in new[] { 0, 1, 2, 3, 5, 6, 7 })
+            WriteByte(AnakinsFlightSaveDataAddress + offset, 0);
+        WriteByte(IndyTrailerWatchedAddress, 0);
+
+        var zeroStuds = new byte[sizeof(uint)];
+        if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(SaveStudCount), zeroStuds, (nuint)zeroStuds.Length, out var written) ||
+            written != (nuint)zeroStuds.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not reset the saved Studs total.");
+
+        foreach (var itemIndex in RandomizedPlayableSaveIndices)
+            WriteByte(UnlockedCharacters + itemIndex, 0);
+
+        for (var index = 0; index < CharacterShopPurchaseFlagBytes; index++)
+            WriteByte(CharacterShopPurchaseFlags + index, 0);
+        for (var index = 0; index < ExtraShopPurchaseFlagBytes; index++)
+            WriteByte(ExtraShopPurchaseFlags + index, 0);
+
+        Interlocked.Increment(ref _seedResetEpoch);
+    }
+
+    internal static void UnlockStoryChapter(int chapterIndex)
+    {
+        EnsureSupportedProcess();
+        if (ChapterIndexToSaveDataAddress.TryGetValue(chapterIndex, out var address))
+            WriteByte(address, 1);
+    }
+
+    internal static async Task RunAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        Func<IReadOnlyCollection<int>?> getPlayableItemUnlocks,
+        Func<IReadOnlyCollection<int>?> getChapterUnlocks,
+        Func<IReadOnlyCollection<int>?> getFreePlayUnlocks,
+        Func<IReadOnlyCollection<int>?> getChallengeUnlocks,
+        Func<IReadOnlyCollection<int>> getCompletedStoryChapterIndexes,
+        Func<int, Task> markStoryChapterCompletedAsync,
+        Func<bool> isCheckDetectionActive,
+        CancellationToken cancellationToken)
+    {
+        try { EnsureSupportedProcess(); }
+        catch (InvalidOperationException exception)
+        {
+            logger.WriteLine($"Chapter detection disabled: {exception.Message}");
+            return;
+        }
+
+        logger.WriteLine("Game state probe started; unlock enforcement and configured check detection will activate once the session is ready.");
+        string? previous = null;
+        GameSample? previousSample = null;
+        byte? tallyArea = null;
+        TallyMode? tallyMode = null;
+        var consecutiveTallySamples = 0;
+        var completedStoryChapters = new HashSet<int>();
+        var reportedSavedStoryChapters = new HashSet<int>();
+        var savedCollectibleProgress = new Dictionary<int, CollectibleProgress>();
+        var reportedShopPurchases = new HashSet<int>();
+        var itemEnforcementTicks = 0;
+        var savedStoryScanTicks = 0;
+        var observedSeedResetEpoch = Volatile.Read(ref _seedResetEpoch);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var currentSeedResetEpoch = Volatile.Read(ref _seedResetEpoch);
+                if (currentSeedResetEpoch != observedSeedResetEpoch)
+                {
+                    observedSeedResetEpoch = currentSeedResetEpoch;
+                    previous = null;
+                    previousSample = null;
+                    tallyArea = null;
+                    tallyMode = null;
+                    consecutiveTallySamples = 0;
+                    completedStoryChapters.Clear();
+                    reportedSavedStoryChapters.Clear();
+                    savedCollectibleProgress.Clear();
+                    reportedShopPurchases.Clear();
+                    savedStoryScanTicks = 0;
+                }
+
+                var sample = ReadSample();
+                if (sample.GameState == CantinaShopGameState || ++itemEnforcementTicks >= 5)
+                {
+                    itemEnforcementTicks = 0;
+                    if (getPlayableItemUnlocks() is { } unlockedPlayableItems)
+                        EnforcePlayableUnlocks(unlockedPlayableItems, sample.GameState);
+                }
+                if (getChapterUnlocks() is { } unlockedChapters)
+                    EnforceChapterUnlocks(unlockedChapters, logger);
+
+                var detectLocationChecks = isCheckDetectionActive();
+                var isMappedChapter = ChapterAreas.TryGetValue(sample.Area, out var mappedChapter);
+                var freePlayUnlocks = getFreePlayUnlocks();
+                var challengeUnlocks = getChallengeUnlocks();
+                if (detectLocationChecks && isMappedChapter && ReadByte(mappedChapter.SaveDataAddress + 1) != 0)
+                {
+                    await markStoryChapterCompletedAsync(mappedChapter.ChapterIndex);
+                    if (reportedSavedStoryChapters.Add(mappedChapter.ChapterIndex))
+                    {
+                        logger.WriteLine($"Detected saved Story completion for area {sample.Area}; reporting its Story and saved collectible checks.");
+                        await reportLocationCheckAsync(FirstStoryLocationId + mappedChapter.ChapterIndex);
+                        await ReportLevelCompletionUnlockChecksAsync(logger, reportLocationCheckAsync, mappedChapter.ChapterIndex);
+                        await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, mappedChapter);
+                    }
+                }
+
+                if (detectLocationChecks && ++savedStoryScanTicks >= 5)
+                {
+                    savedStoryScanTicks = 0;
+                    await ReportShopPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
+                    await ReportExtraShopPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
+                    foreach (var (area, chapter) in ChapterAreas)
+                    {
+                        if (ReadByte(chapter.SaveDataAddress + 1) != 0 && completedStoryChapters.Add(chapter.ChapterIndex))
+                            await markStoryChapterCompletedAsync(chapter.ChapterIndex);
+
+                        var progress = ReadCollectibleProgress(chapter);
+                        if (!savedCollectibleProgress.TryGetValue(chapter.ChapterIndex, out var previousProgress) ||
+                            previousProgress != progress)
+                        {
+                            savedCollectibleProgress[chapter.ChapterIndex] = progress;
+                            await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, area, chapter);
+                        }
+                    }
+                    await ReportSavedStoryCompletionChecksAsync(reportLocationCheckAsync, completedStoryChapters);
+                    await ReportSpecialUnlockChecksAsync(logger, reportLocationCheckAsync);
+                }
+
+                if (detectLocationChecks)
+                {
+                    // Record any newly completed story chapter before EnforceChapterModeAvailability
+                    // clears SaveDataAddress + 1 on chapters whose Free Play / Challenge mode is still locked.
+                    foreach (var chapter in ChapterAreas.Values)
+                    {
+                        if (ReadByte(chapter.SaveDataAddress + 1) != 0 && completedStoryChapters.Add(chapter.ChapterIndex))
+                            await markStoryChapterCompletedAsync(chapter.ChapterIndex);
+                    }
+                }
+
+                completedStoryChapters.Clear();
+                completedStoryChapters.UnionWith(getCompletedStoryChapterIndexes());
+
+                if (detectLocationChecks)
+                {
+                    foreach (var (area, chapter) in ChapterAreas)
+                    {
+                        if (completedStoryChapters.Contains(chapter.ChapterIndex) &&
+                            reportedSavedStoryChapters.Add(chapter.ChapterIndex))
+                        {
+                            await reportLocationCheckAsync(FirstStoryLocationId + chapter.ChapterIndex);
+                            await ReportLevelCompletionUnlockChecksAsync(logger, reportLocationCheckAsync, chapter.ChapterIndex);
+                            await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, area, chapter);
+                        }
+                    }
+                }
+
+                if (freePlayUnlocks is not null && challengeUnlocks is not null)
+                    EnforceChapterModeAvailability(completedStoryChapters, freePlayUnlocks, challengeUnlocks, sample.GameState, logger);
+                if (isMappedChapter && freePlayUnlocks is not null && challengeUnlocks is not null)
+                    EnforceModeUnlocks(sample, mappedChapter, freePlayUnlocks, challengeUnlocks, logger);
+                if (detectLocationChecks)
+                {
+                    if (!string.Equals(sample.ToString(), previous, StringComparison.Ordinal))
+                    {
+                        logger.WriteLine($"[Game state] {sample}");
+                        previous = sample.ToString();
+                    }
+
+                var validFreePlayChapter = sample.CharacterSwapEnabled &&
+                    sample.ChapterDoorMode == 1 && sample.ChallengeMode == 0 &&
+                    isMappedChapter && freePlayUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
+                var validChallengeChapter = sample.ChapterDoorMode == 2 && sample.ChallengeMode != 3 &&
+                    isMappedChapter && challengeUnlocks?.Contains(mappedChapter.ChapterIndex) == true;
+                var validStoryChapter = !sample.CharacterSwapEnabled &&
+                    sample.ChapterDoorMode == 0 && sample.ChallengeMode == 0 &&
+                    isMappedChapter;
+                var currentTallyMode = validChallengeChapter ? TallyMode.Challenge :
+                    validFreePlayChapter ? TallyMode.FreePlay :
+                    validStoryChapter ? TallyMode.Story : (TallyMode?)null;
+                if (sample.GameState == ChapterTallyState && currentTallyMode is not null &&
+                    ((previousSample is { } before && before.Area == sample.Area &&
+                      (before.GameState is PlayingState or InLevelCutsceneState)) ||
+                     (tallyArea == sample.Area && tallyMode == currentTallyMode)))
+                {
+                    tallyArea = sample.Area;
+                    tallyMode = currentTallyMode;
+                    consecutiveTallySamples++;
+                }
+                else
+                {
+                    tallyArea = null;
+                    tallyMode = null;
+                    consecutiveTallySamples = 0;
+                }
+
+                if (consecutiveTallySamples == 3 && currentTallyMode is { } mode &&
+                    ChapterAreas.TryGetValue(sample.Area, out var chapter))
+                {
+                    if (mode == TallyMode.Challenge)
+                        await ReportChallengeCompletionAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                    else if (mode == TallyMode.FreePlay)
+                        await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                    else
+                    {
+                        await ReportSavedCollectibleChecksAsync(logger, reportLocationCheckAsync, sample.Area, chapter);
+                    }
+                    consecutiveTallySamples++;
+                }
+
+                }
+
+                previousSample = sample;
+            }
+            catch (Win32Exception exception)
+            {
+                logger.WriteLine($"Chapter detection stopped: {exception.Message}");
+                return;
+            }
+
+            try { await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private readonly record struct GameSample(
+        byte Area,
+        bool CharacterSwapEnabled,
+        uint ChapterDoorMode,
+        uint ChallengeMode,
+        byte GameState)
+    {
+        public override string ToString() =>
+            $"area={Area}; characterSwap={CharacterSwapEnabled}; doorMode={ChapterDoorMode}; " +
+            $"challenge={ChallengeMode}; gameState={GameState}";
+    }
+
+    private readonly record struct ChapterInfo(int ChapterIndex, int SaveDataAddress);
+    private readonly record struct CollectibleProgress(byte Minikits, byte StoryTrueJedi, byte FreePlayTrueJedi, byte PowerBrick);
+    private enum TallyMode { Story, FreePlay, Challenge }
+
+    private static CollectibleProgress ReadCollectibleProgress(ChapterInfo chapter) => new(
+        ReadByte(chapter.SaveDataAddress + 5), ReadByte(chapter.SaveDataAddress + 2),
+        ReadByte(chapter.SaveDataAddress + 3), ReadByte(chapter.SaveDataAddress + 6));
+
+    private static async Task ReportShopPurchaseChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        HashSet<int> reportedPurchases)
+    {
+        for (var shopSlot = 0; shopSlot < ShopPurchaseLocationCount; shopSlot++)
+        {
+            var flags = ReadByte(CharacterShopPurchaseFlags + shopSlot / 8);
+            if ((flags & (1 << (shopSlot % 8))) == 0 || !reportedPurchases.Add(shopSlot)) continue;
+
+            var locationId = FirstShopPurchaseLocationId + shopSlot;
+            logger.WriteLine($"Detected Characters shop purchase slot {shopSlot}; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+    }
+
+    private static async Task ReportExtraShopPurchaseChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        HashSet<int> reportedPurchases)
+    {
+        for (var slot = 0; slot < ExtraShopPurchaseLocationCount; slot++)
+        {
+            var flags = ReadByte(ExtraShopPurchaseFlags + slot / 8);
+            if ((flags & (1 << (slot % 8))) == 0 || !reportedPurchases.Add(1000 + slot)) continue;
+
+            var locationId = FirstExtraShopPurchaseLocationId + slot;
+            logger.WriteLine($"Detected Extras shop purchase slot {slot}; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+    }
+
+    private static async Task ReportSavedStoryCompletionChecksAsync(
+        Func<long, Task> reportLocationCheckAsync,
+        IReadOnlyCollection<int> completedStoryChapters)
+    {
+        foreach (var chapter in ChapterAreas.Values)
+        {
+            if (!completedStoryChapters.Contains(chapter.ChapterIndex)) continue;
+            var locationId = FirstStoryLocationId + chapter.ChapterIndex;
+            await reportLocationCheckAsync(locationId);
+            await ReportLevelCompletionUnlockChecksAsync(null, reportLocationCheckAsync, chapter.ChapterIndex);
+        }
+    }
+
+    private static async Task ReportLevelCompletionUnlockChecksAsync(
+        ILogger? logger,
+        Func<long, Task> reportLocationCheckAsync,
+        int chapterIndex)
+    {
+        if (!LevelCompletionUnlockOffsets.TryGetValue(chapterIndex, out var offsets)) return;
+        foreach (var offset in offsets)
+        {
+            var locationId = FirstLevelUnlockLocationId + offset;
+            await reportLocationCheckAsync(locationId);
+            logger?.WriteLine($"Reported level completion character/vehicle unlock check for chapter {chapterIndex} (location {locationId}).");
+        }
+    }
+
+    private static async Task ReportSpecialUnlockChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync)
+    {
+        if (ReadByte(AnakinsFlightSaveDataAddress + 1) != 0)
+        {
+            var locationId = FirstLevelUnlockLocationId + AnakinsFlightUnlockOffset;
+            await reportLocationCheckAsync(locationId);
+        }
+
+        if (ReadByte(IndyTrailerWatchedAddress) != 0)
+        {
+            await reportLocationCheckAsync(FirstSpecialUnlockLocationId + 1);
+        }
+
+        var allMinikitsComplete = ChapterAreas.Values.All(chapter =>
+            ReadByte(chapter.SaveDataAddress + 4) != 0 || ReadByte(chapter.SaveDataAddress + 5) >= 10);
+        if (allMinikitsComplete)
+        {
+            await reportLocationCheckAsync(FirstSpecialUnlockLocationId);
+        }
+    }
+
+    private static async Task ReportChallengeCompletionAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        byte area,
+        ChapterInfo chapter)
+    {
+        if (ReadByte(chapter.SaveDataAddress + 7) == 0) return;
+        var locationId = FirstChallengeLocationId + chapter.ChapterIndex;
+        logger.WriteLine($"Detected saved Challenge completion for area {area}; reporting location {locationId}.");
+        await reportLocationCheckAsync(locationId);
+    }
+
+    private static async Task ReportSavedCollectibleChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        byte area,
+        ChapterInfo chapter)
+    {
+        var minikitCount = ReadByte(chapter.SaveDataAddress + 5);
+        var trueJediStory = ReadByte(chapter.SaveDataAddress + 2);
+        var trueJediFreePlay = ReadByte(chapter.SaveDataAddress + 3);
+        var powerBrickCollected = ReadByte(chapter.SaveDataAddress + 6);
+        var chapterName = $"area {area}";
+        for (var minikit = 1; minikit <= Math.Min(10, (int)minikitCount); minikit++)
+        {
+            var locationId = FirstLocationId + chapter.ChapterIndex * ChecksPerChapter + minikit - 1;
+            logger.WriteLine($"Detected saved {chapterName} Minikit {minikit}; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+
+        if (trueJediStory > 0 || trueJediFreePlay > 0)
+        {
+            var locationId = FirstLocationId + chapter.ChapterIndex * ChecksPerChapter + 10;
+            logger.WriteLine($"Detected saved {chapterName} True Jedi; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+
+        if (powerBrickCollected == 1)
+        {
+            var locationId = FirstLocationId + chapter.ChapterIndex * ChecksPerChapter + 11;
+            logger.WriteLine($"Detected saved {chapterName} Power Brick; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+    }
+
+    private static GameSample ReadSample()
+    {
+        var area = ReadByte(CurrentArea);
+        var characterSwap = ReadUInt32(CharacterSwapEnabled) != 0;
+        var doorMode = ReadUInt32(ChapterDoorMode);
+        var challengeMode = ReadUInt32(ChallengeMode);
+        var gameState = ReadByte(GameState);
+        return new GameSample(area, characterSwap, doorMode, challengeMode, gameState);
+    }
+
+    private static byte ReadByte(int address) => Read(address, sizeof(byte))[0];
+
+    private static uint ReadUInt32(int address) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(Read(address, sizeof(uint)));
+
+    private static void WriteByte(int address, byte value)
+    {
+        var bytes = new[] { value };
+        if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(address), bytes, (nuint)bytes.Length, out var written) ||
+            written != (nuint)bytes.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not update game address 0x{address:X8}.");
+    }
+
+    private static void WriteUInt32(int address, uint value)
+    {
+        var bytes = new byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(address), bytes, (nuint)bytes.Length, out var written) ||
+            written != (nuint)bytes.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not update game address 0x{address:X8}.");
+    }
+
+    private static void EnforcePlayableUnlocks(IReadOnlyCollection<int> unlockedPlayableItems, byte gameState)
+    {
+        EnsureSupportedProcess();
+        var unlocked = unlockedPlayableItems as HashSet<int> ?? new HashSet<int>(unlockedPlayableItems);
+        int? shopTemporarilyLockedSaveIndex = null;
+        if (gameState == CantinaShopGameState && ReadByte(ActiveShopTypeAddress) == CharactersShopType)
+        {
+            var activeSlot = ReadByte(CharacterShopActiveIndexAddress);
+            if (activeSlot < ShopSlotPlayableSaveIndices.Length)
+            {
+                var purchaseFlags = ReadByte(CharacterShopPurchaseFlags + activeSlot / 8);
+                if ((purchaseFlags & (1 << (activeSlot % 8))) == 0)
+                    shopTemporarilyLockedSaveIndex = ShopSlotPlayableSaveIndices[activeSlot];
+            }
+        }
+        foreach (var characterIndex in RandomizedPlayableSaveIndices)
+        {
+            var address = UnlockedCharacters + characterIndex;
+            var isUnlocked = unlocked.Contains(characterIndex) && shopTemporarilyLockedSaveIndex != characterIndex;
+            var value = isUnlocked ? (byte)0x03 : (byte)0x00;
+            if (ReadByte(address) != value) WriteByte(address, value);
+        }
+    }
+
+    private static void EnforceChapterUnlocks(IReadOnlyCollection<int> unlockedChapterIndexes, ILogger logger)
+    {
+        EnsureSupportedProcess();
+        var unlocked = unlockedChapterIndexes as HashSet<int> ?? new HashSet<int>(unlockedChapterIndexes);
+        foreach (var (chapterIndex, address) in ChapterIndexToSaveDataAddress)
+        {
+            var value = unlocked.Contains(chapterIndex) ? (byte)1 : (byte)0;
+            var current = ReadByte(address);
+            if (current == value) continue;
+            WriteByte(address, value);
+            if (current != 0 && value == 0)
+                logger.WriteLine($"Blocked locked Story chapter index {chapterIndex} by clearing its game availability flag.");
+        }
+    }
+
+    private static void EnforceModeUnlocks(
+        GameSample sample,
+        ChapterInfo chapter,
+        IReadOnlyCollection<int> freePlayUnlocks,
+        IReadOnlyCollection<int> challengeUnlocks,
+        ILogger logger)
+    {
+        var freePlayAllowed = freePlayUnlocks.Contains(chapter.ChapterIndex);
+        var challengeAllowed = challengeUnlocks.Contains(chapter.ChapterIndex);
+        if (sample.ChapterDoorMode == 1 && !freePlayAllowed)
+        {
+            logger.WriteLine($"Blocked Free Play for chapter index {chapter.ChapterIndex}; its Free Play Unlock has not been received.");
+            WriteUInt32(ChapterDoorMode, 0);
+            WriteUInt32(CharacterSwapEnabled, 0);
+        }
+        else if (sample.ChapterDoorMode == 2 && !challengeAllowed)
+        {
+            logger.WriteLine($"Blocked Challenge mode for chapter index {chapter.ChapterIndex}; its Challenge Unlock has not been received.");
+            WriteUInt32(ChapterDoorMode, 0);
+            WriteUInt32(ChallengeMode, 0);
+            WriteUInt32(CharacterSwapEnabled, 0);
+        }
+    }
+
+    private static void EnforceChapterModeAvailability(
+        IReadOnlyCollection<int> completedStoryChapters,
+        IReadOnlyCollection<int> freePlayUnlocks,
+        IReadOnlyCollection<int> challengeUnlocks,
+        byte gameState,
+        ILogger logger)
+    {
+        var completed = completedStoryChapters as HashSet<int> ?? new HashSet<int>(completedStoryChapters);
+        var freePlay = freePlayUnlocks as HashSet<int> ?? new HashSet<int>(freePlayUnlocks);
+        var challenge = challengeUnlocks as HashSet<int> ?? new HashSet<int>(challengeUnlocks);
+        var allowAllEpisodesShopUnlocks = completed.Count == ChapterAreas.Count &&
+            gameState == CantinaShopGameState && ReadByte(ActiveShopTypeAddress) == CharactersShopType;
+        foreach (var chapter in ChapterAreas.Values)
+        {
+            var modeUnlocked = freePlay.Contains(chapter.ChapterIndex) || challenge.Contains(chapter.ChapterIndex);
+            var shouldBeComplete = allowAllEpisodesShopUnlocks || (completed.Contains(chapter.ChapterIndex) && modeUnlocked);
+            var desired = shouldBeComplete ? (byte)1 : (byte)0;
+            var completionAddress = chapter.SaveDataAddress + 1;
+            var current = ReadByte(completionAddress);
+            if (current == desired) continue;
+            WriteByte(completionAddress, desired);
+            if (current != 0 && desired == 0)
+                logger.WriteLine($"Withheld vanilla mode access for chapter index {chapter.ChapterIndex} until a Free Play or Challenge Unlock is received.");
+        }
+    }
+
+    private static void EnsureSupportedProcess()
+    {
+        if (IntPtr.Size != 4)
+            throw new InvalidOperationException("the inspected game requires a 32-bit process.");
+
+        var imageBase = Process.GetCurrentProcess().MainModule?.BaseAddress;
+        if (imageBase != new IntPtr(ImageBase))
+            throw new InvalidOperationException($"unexpected image base '{imageBase}'.");
+    }
+
+    private static byte[] Read(int address, int size)
+    {
+        var buffer = new byte[size];
+        if (!ReadProcessMemory(GetCurrentProcess(), new IntPtr(address), buffer, (nuint)size, out var bytesRead) ||
+            bytesRead != (nuint)size)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not read game address 0x{address:X8}.");
+        return buffer;
+    }
+}

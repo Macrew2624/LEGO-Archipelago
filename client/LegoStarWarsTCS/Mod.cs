@@ -1,0 +1,413 @@
+﻿using Reloaded.Hooks.ReloadedII.Interfaces;
+using Reloaded.Mod.Interfaces;
+using LegoStarWarsTCS.Template;
+using LegoStarWarsTCS.Configuration;
+#if DEBUG
+using System.Diagnostics;
+#endif
+
+namespace LegoStarWarsTCS;
+
+/// <summary>
+/// Your mod logic goes here.
+/// </summary>
+public class Mod : ModBase // <= Do not Remove.
+{
+    private const long StudsItemId = 1_234_567_001;
+    private const long SilverStudItemId = 1_234_567_002;
+    private const long GoldStudItemId = 1_234_567_003;
+    private const long BlueStudItemId = 1_234_567_004;
+    private const long PurpleStudItemId = 1_234_567_005;
+    private static readonly uint[] StudDenominationValues = { 10, 100, 1_000, 10_000 };
+    private const long FirstChapterUnlockItemId = 1_234_567_100;
+    private const int ChapterUnlockItemCount = 36;
+    private const long FirstCharacterUnlockItemId = 1_234_567_200;
+    private const int CharacterUnlockItemCount = 124;
+    private const long FirstVehicleUnlockItemId = 1_234_567_400;
+    private const int VehicleUnlockItemCount = 21;
+    private const long FirstFreePlayUnlockItemId = 1_234_567_500;
+    private const int FreePlayUnlockItemCount = 36;
+    private const long FirstChallengeUnlockItemId = 1_234_567_600;
+    private const int ChallengeUnlockItemCount = 36;
+    private const long FirstCollectibleLocationId = 1_234_568_000;
+    private const int CollectibleLocationCount = 432;
+    private const long FirstStoryLocationId = 1_234_569_000;
+    private const int StoryLocationCount = 36;
+    private const long FirstChallengeLocationId = 1_234_570_000;
+    private const int ChallengeLocationCount = 36;
+    private const long FirstShopPurchaseLocationId = 1_234_571_000;
+    private const int ShopPurchaseLocationCount = 89;
+    private const long FirstExtraShopPurchaseLocationId = 1_234_572_000;
+    private const int ExtraShopPurchaseLocationCount = 44;
+    private const long FirstLevelUnlockLocationId = 1_234_573_000;
+    private const int LevelUnlockLocationCount = 55;
+    private const long FirstSpecialUnlockLocationId = 1_234_574_000;
+    private const int SpecialUnlockLocationCount = 2;
+    private const int TotalCheckCount = CollectibleLocationCount + StoryLocationCount + ChallengeLocationCount +
+        ShopPurchaseLocationCount + ExtraShopPurchaseLocationCount + LevelUnlockLocationCount +
+        SpecialUnlockLocationCount;
+    private static readonly string[] ChapterNames =
+    {
+        "Episode I - Chapter 1 - Negotiations", "Episode I - Chapter 2 - Invasion of Naboo",
+        "Episode I - Chapter 3 - Escape from Naboo", "Episode I - Chapter 4 - Mos Espa Podrace",
+        "Episode I - Chapter 5 - Retake Theed Palace", "Episode I - Chapter 6 - Darth Maul",
+        "Episode II - Chapter 1 - Bounty Hunter Pursuit", "Episode II - Chapter 2 - Discovery on Kamino",
+        "Episode II - Chapter 3 - Droid Factory", "Episode II - Chapter 4 - Jedi Battle",
+        "Episode II - Chapter 5 - Gunship Cavalry", "Episode II - Chapter 6 - Count Dooku",
+        "Episode III - Chapter 1 - Battle over Coruscant",
+        "Episode III - Chapter 2 - Chancellor in Peril", "Episode III - Chapter 3 - General Grievous",
+        "Episode III - Chapter 4 - Defense of Kashyyyk", "Episode III - Chapter 5 - Ruin of the Jedi",
+        "Episode III - Chapter 6 - Darth Vader", "Episode IV - Chapter 1 - Secret Plans",
+        "Episode IV - Chapter 2 - Through the Jundland Wastes", "Episode IV - Chapter 3 - Mos Eisley Spaceport",
+        "Episode IV - Chapter 4 - Rescue the Princess", "Episode IV - Chapter 5 - Death Star Escape",
+        "Episode IV - Chapter 6 - Rebel Attack", "Episode V - Chapter 1 - Hoth Battle",
+        "Episode V - Chapter 2 - Escape from Echo Base", "Episode V - Chapter 3 - Falcon Flight",
+        "Episode V - Chapter 4 - Dagobah", "Episode V - Chapter 5 - Cloud City Trap",
+        "Episode V - Chapter 6 - Betrayal over Bespin", "Episode VI - Chapter 1 - Jabba's Palace",
+        "Episode VI - Chapter 2 - The Great Pit of Carkoon", "Episode VI - Chapter 3 - Speeder Showdown",
+        "Episode VI - Chapter 4 - The Battle of Endor", "Episode VI - Chapter 5 - Jedi Destiny",
+        "Episode VI - Chapter 6 - Into the Death Star"
+    };
+    private static readonly int[] CharacterSaveIndices = GameStateProbe.RandomizedCharacterSaveIndices;
+    private static readonly int[] VehicleSaveIndices = GameStateProbe.RandomizedVehicleSaveIndices;
+    /// <summary>
+    /// Provides access to the mod loader API.
+    /// </summary>
+    private readonly IModLoader _modLoader;
+
+    /// <summary>
+    /// Provides access to the Reloaded.Hooks API.
+    /// </summary>
+    /// <remarks>This is null if you remove dependency on Reloaded.SharedLib.Hooks in your mod.</remarks>
+    private readonly IReloadedHooks? _hooks;
+
+    /// <summary>
+    /// Provides access to the Reloaded logger.
+    /// </summary>
+    private readonly ILogger _logger;
+
+    /// <summary>
+    /// Entry point into the mod, instance that created this class.
+    /// </summary>
+    private readonly IMod _owner;
+
+    /// <summary>
+    /// Provides access to this mod's configuration.
+    /// </summary>
+    private Config _configuration;
+
+    /// <summary>
+    /// The configuration of the currently executing mod.
+    /// </summary>
+    private readonly IModConfig _modConfig;
+    private ArchipelagoConnection? _archipelagoConnection;
+    private readonly CheckStore _checkStore = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly SemaphoreSlim _connectionLock = new(1, 1);
+    private bool _recognizedGameBuild;
+    private volatile bool _playableUnlockRandomizationActive;
+    private volatile bool _sessionReady;
+
+    public Mod(ModContext context)
+    {
+        _modLoader = context.ModLoader;
+        _hooks = context.Hooks;
+        _logger = context.Logger;
+        _owner = context.Owner;
+        _configuration = context.Configuration;
+        _modConfig = context.ModConfig;
+
+        _logger.WriteLine($"[{_modConfig.ModId}] Loaded client assembly: '{typeof(Mod).Assembly.Location}'.");
+
+        try
+        {
+            var identity = GameExecutableIdentity.InspectCurrentProcess();
+            _recognizedGameBuild = identity.MatchesInspectedBinary;
+            _logger.WriteLine(identity.MatchesInspectedBinary
+                ? $"Recognized inspected game executable (SHA-256 {identity.Sha256})."
+                : $"Unrecognized game executable at '{identity.Path}' (SHA-256 {identity.Sha256}); memory access is disabled.");
+            if (identity.MatchesInspectedBinary)
+            {
+                _sessionReady = !_configuration.ConnectOnLaunch;
+                _ = GameStateProbe.RunAsync(
+                    _logger,
+                    locationId => ReportLocationCheckAsync(locationId, _lifetime.Token),
+                    () => _playableUnlockRandomizationActive ? _checkStore.UnlockedPlayableItemIndexes : null,
+                    () => _playableUnlockRandomizationActive ? _checkStore.UnlockedChapterIndexes : null,
+                    () => _playableUnlockRandomizationActive ? _checkStore.UnlockedFreePlayChapterIndexes : null,
+                    () => _playableUnlockRandomizationActive ? _checkStore.UnlockedChallengeChapterIndexes : null,
+                    () => _checkStore.CompletedStoryChapterIndexes,
+                    chapterIndex => _checkStore.MarkStoryChapterCompletedAsync(chapterIndex, _lifetime.Token),
+                    () => _configuration.LogGameStateDiagnostics && _sessionReady,
+                    _lifetime.Token);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.WriteLine($"Could not identify game executable; memory access is disabled: {exception.Message}");
+        }
+
+#if DEBUG
+        // Attaches debugger in debug mode; ignored in release.
+        Debugger.Launch();
+#endif
+
+        // For more information about this template, please see
+        // https://reloaded-project.github.io/Reloaded-II/ModTemplate/
+
+        // If you want to implement e.g. unload support in your mod,
+        // and some other neat features, override the methods in ModBase.
+
+        if (_configuration.ConnectOnLaunch)
+            _ = ConnectToArchipelagoAsync(_configuration);
+    }
+
+    #region Standard Overrides
+    public override void ConfigurationUpdated(Config configuration)
+    {
+        // Apply settings from configuration.
+        // ... your code here.
+        _configuration = configuration;
+        _logger.WriteLine($"[{_modConfig.ModId}] Config Updated: Applying");
+    }
+
+    public override void Disposing()
+    {
+        _lifetime.Cancel();
+        if (_archipelagoConnection is not null)
+            _ = _archipelagoConnection.DisposeAsync();
+    }
+
+    private async Task ConnectToArchipelagoAsync(Config configuration)
+    {
+        if (string.IsNullOrWhiteSpace(configuration.SlotName))
+        {
+            _logger.WriteLine($"[{_modConfig.ModId}] Archipelago slot name is empty; not connecting.");
+            return;
+        }
+
+        while (!_lifetime.IsCancellationRequested)
+        {
+            var connection = new ArchipelagoConnection(_logger);
+            await _connectionLock.WaitAsync(_lifetime.Token);
+            try { _archipelagoConnection = connection; }
+            finally { _connectionLock.Release(); }
+            connection.ItemReceived += ApplyReceivedItem;
+                    connection.SessionConnected += () =>
+                    {
+                        _playableUnlockRandomizationActive = true;
+                        _logger.WriteLine($"[{_modConfig.ModId}] Authenticated session active; randomized unlock enforcement is now enabled.");
+                    };
+            connection.ItemIndexAdvanced += index => _ = _checkStore.SetNextItemIndexAsync(index, _lifetime.Token);
+
+            try
+            {
+                await connection.ConnectAsync(configuration,
+                    async identity =>
+                    {
+                        var nextItemIndex = await _checkStore.PrepareForSessionAsync(
+                            identity, ResetGameForNewSessionAsync, _lifetime.Token);
+                        _sessionReady = true;
+                        return nextItemIndex;
+                    }, _lifetime.Token);
+                await connection.ReplayLocationChecksAsync(_checkStore.Locations, _lifetime.Token);
+                _logger.WriteLine($"[{_modConfig.ModId}] Local check progress: {_checkStore.Locations.Count}/{TotalCheckCount} checks recorded.");
+                if (HasReportedAllCurrentChecks())
+                    await connection.ReportGoalCompletionAsync(_lifetime.Token);
+                await connection.Completion;
+                if (!_lifetime.IsCancellationRequested)
+                    _logger.WriteLine($"[{_modConfig.ModId}] Archipelago connection closed; retrying in 5 seconds.");
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+            catch (Exception exception)
+            {
+                _logger.WriteLine($"[{_modConfig.ModId}] Archipelago connection failed: {FormatExceptionChain(exception)}");
+            }
+            finally
+            {
+                await connection.DisposeAsync();
+                await _connectionLock.WaitAsync();
+                try { if (ReferenceEquals(_archipelagoConnection, connection)) _archipelagoConnection = null; }
+                finally { _connectionLock.Release(); }
+            }
+
+            if (!_lifetime.IsCancellationRequested)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(5), _lifetime.Token); }
+                catch (OperationCanceledException) { }
+            }
+        }
+    }
+
+    private Task ResetGameForNewSessionAsync()
+    {
+        if (!_recognizedGameBuild)
+            throw new InvalidOperationException("Cannot reset save slots because the running game executable is not recognized.");
+
+        var (backedUp, backupDirectory) = GameSaveResetter.BackUpAndRemoveAllSlots();
+        GameStateProbe.ResetRandomizedProgressForNewSeed();
+        _logger.WriteLine(backedUp > 0
+            ? $"[{_modConfig.ModId}] Backed up and removed {backedUp} game save slot(s) for the new Archipelago session: {backupDirectory}"
+            : $"[{_modConfig.ModId}] No game save files were present; reset randomized progress in memory for the new Archipelago session.");
+        return Task.CompletedTask;
+    }
+
+    private void ApplyReceivedItem(long itemId, long sendingPlayerId, string gameName, long sourceLocationId)
+    {
+        if (itemId >= FirstChapterUnlockItemId && itemId < FirstChapterUnlockItemId + ChapterUnlockItemCount)
+        {
+            if (!_recognizedGameBuild)
+                throw new InvalidOperationException("Cannot unlock a Story chapter safely: the running game executable is not recognized.");
+
+            var chapterIndex = (int)(itemId - FirstChapterUnlockItemId);
+            _checkStore.AddUnlockedChapter(chapterIndex);
+            GameStateProbe.UnlockStoryChapter(chapterIndex);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Story: {ChapterNames[chapterIndex]} (received from location {sourceLocationId}).");
+            return;
+        }
+
+        if (itemId >= FirstFreePlayUnlockItemId && itemId < FirstFreePlayUnlockItemId + FreePlayUnlockItemCount)
+        {
+            var chapterIndex = (int)(itemId - FirstFreePlayUnlockItemId);
+            _checkStore.AddUnlockedFreePlayChapter(chapterIndex);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Free Play: {ChapterNames[chapterIndex]} (received from location {sourceLocationId}).");
+            return;
+        }
+
+        if (itemId >= FirstChallengeUnlockItemId && itemId < FirstChallengeUnlockItemId + ChallengeUnlockItemCount)
+        {
+            var chapterIndex = (int)(itemId - FirstChallengeUnlockItemId);
+            _checkStore.AddUnlockedChallengeChapter(chapterIndex);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Challenge mode: {ChapterNames[chapterIndex]} (received from location {sourceLocationId}).");
+            return;
+        }
+
+        if (itemId >= FirstCharacterUnlockItemId && itemId < FirstCharacterUnlockItemId + CharacterUnlockItemCount)
+        {
+            if (!_recognizedGameBuild)
+                throw new InvalidOperationException("Cannot apply a character unlock safely: the running game executable is not recognized.");
+
+            var itemIndex = (int)(itemId - FirstCharacterUnlockItemId);
+            var saveIndex = CharacterSaveIndices[itemIndex];
+            _checkStore.AddUnlockedCharacter(saveIndex);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked character index {saveIndex} from location {sourceLocationId}.");
+            return;
+        }
+
+        if (itemId >= FirstVehicleUnlockItemId && itemId < FirstVehicleUnlockItemId + VehicleUnlockItemCount)
+        {
+            if (!_recognizedGameBuild)
+                throw new InvalidOperationException("Cannot apply a vehicle unlock safely: the running game executable is not recognized.");
+
+            var itemIndex = (int)(itemId - FirstVehicleUnlockItemId);
+            var saveIndex = VehicleSaveIndices[itemIndex];
+            _checkStore.AddUnlockedVehicle(saveIndex);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked vehicle index {saveIndex} from location {sourceLocationId}.");
+            return;
+        }
+
+        var studAmount = itemId switch
+        {
+            SilverStudItemId => 10u,
+            GoldStudItemId => 100u,
+            BlueStudItemId => 1_000u,
+            PurpleStudItemId => 10_000u,
+            StudsItemId => StudDenominationValues[Random.Shared.Next(StudDenominationValues.Length)],
+            _ => 0u
+        };
+        if (studAmount == 0)
+        {
+            _logger.WriteLine($"[{_modConfig.ModId}] Received unsupported item {itemId}; no game effect was applied.");
+            return;
+        }
+
+        if (!_recognizedGameBuild)
+            throw new InvalidOperationException("Cannot apply Studs safely: the running game executable is not recognized.");
+
+        GameStateProbe.GrantWalletStuds(studAmount);
+        _logger.WriteLine($"[{_modConfig.ModId}] Applied {studAmount} Studs from location {sourceLocationId}.");
+    }
+
+    /// <summary>Persists a detected location check and sends it when connected.</summary>
+    internal async Task ReportLocationCheckAsync(long locationId, CancellationToken cancellationToken = default)
+    {
+        if (!await _checkStore.AddAsync(locationId, cancellationToken)) return;
+        var locationName = GetLocationName(locationId);
+        await _connectionLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_archipelagoConnection is not null)
+            {
+                _logger.WriteLine($"[{_modConfig.ModId}] Check found: {locationName} (sending to Archipelago).");
+                await _archipelagoConnection.SendLocationCheckAsync(locationId, cancellationToken);
+                if (HasReportedAllCurrentChecks())
+                    await _archipelagoConnection.ReportGoalCompletionAsync(cancellationToken);
+            }
+            else
+                _logger.WriteLine($"[{_modConfig.ModId}] Check found: {locationName} (saved locally; will send after reconnecting).");
+        }
+        finally { _connectionLock.Release(); }
+    }
+
+    private static string GetLocationName(long locationId)
+    {
+        if (locationId >= FirstStoryLocationId && locationId < FirstStoryLocationId + StoryLocationCount)
+            return $"{ChapterNames[(int)(locationId - FirstStoryLocationId)]} - Story Completion";
+        if (locationId >= FirstChallengeLocationId && locationId < FirstChallengeLocationId + ChallengeLocationCount)
+            return $"{ChapterNames[(int)(locationId - FirstChallengeLocationId)]} - Challenge Completion";
+        if (locationId >= FirstShopPurchaseLocationId && locationId < FirstShopPurchaseLocationId + ShopPurchaseLocationCount)
+            return $"Characters shop purchase slot {(int)(locationId - FirstShopPurchaseLocationId) + 1}";
+        if (locationId >= FirstExtraShopPurchaseLocationId && locationId < FirstExtraShopPurchaseLocationId + ExtraShopPurchaseLocationCount)
+            return $"Extras shop purchase slot {(int)(locationId - FirstExtraShopPurchaseLocationId) + 1}";
+        if (locationId >= FirstLevelUnlockLocationId && locationId < FirstLevelUnlockLocationId + LevelUnlockLocationCount)
+            return $"Level Completion character/vehicle unlock {(int)(locationId - FirstLevelUnlockLocationId) + 1}";
+        if (locationId == FirstSpecialUnlockLocationId)
+            return "All Minikits - Unlock Slave I";
+        if (locationId == FirstSpecialUnlockLocationId + 1)
+            return "Indiana Jones Trailer";
+        if (locationId >= FirstCollectibleLocationId && locationId < FirstCollectibleLocationId + CollectibleLocationCount)
+        {
+            var offset = (int)(locationId - FirstCollectibleLocationId);
+            var chapter = offset / 12;
+            var check = offset % 12;
+            var suffix = check < 10 ? $"Minikit {check + 1}" : check == 10 ? "True Jedi" : "Power Brick";
+            return $"{ChapterNames[chapter]} - {suffix}";
+        }
+        return $"Unknown location {locationId}";
+    }
+
+    private static string FormatExceptionChain(Exception exception)
+    {
+        var details = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+            details.Add($"{current.GetType().Name}: {current.Message}");
+        return string.Join(" -> ", details);
+    }
+
+    private bool HasReportedAllCurrentChecks()
+    {
+        var reportedLocations = _checkStore.Locations.ToHashSet();
+        for (var index = 0; index < CollectibleLocationCount; index++)
+            if (!reportedLocations.Contains(FirstCollectibleLocationId + index)) return false;
+        for (var index = 0; index < StoryLocationCount; index++)
+            if (!reportedLocations.Contains(FirstStoryLocationId + index)) return false;
+        for (var index = 0; index < ChallengeLocationCount; index++)
+            if (!reportedLocations.Contains(FirstChallengeLocationId + index)) return false;
+        for (var index = 0; index < ShopPurchaseLocationCount; index++)
+            if (!reportedLocations.Contains(FirstShopPurchaseLocationId + index)) return false;
+        for (var index = 0; index < ExtraShopPurchaseLocationCount; index++)
+            if (!reportedLocations.Contains(FirstExtraShopPurchaseLocationId + index)) return false;
+        for (var index = 0; index < LevelUnlockLocationCount; index++)
+            if (!reportedLocations.Contains(FirstLevelUnlockLocationId + index)) return false;
+        for (var index = 0; index < SpecialUnlockLocationCount; index++)
+            if (!reportedLocations.Contains(FirstSpecialUnlockLocationId + index)) return false;
+        return true;
+    }
+    #endregion
+
+    #region For Exports, Serialization etc.
+#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
+    public Mod() { }
+#pragma warning restore CS8618
+    #endregion
+}

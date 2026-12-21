@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dgSpecHash": "MOVh2Vizoc4=",
+  "success": true,
+  "projectFilePath": "C:\\github\\Lego-Archipelago\\client\\LegoStarWarsTCS\\LegoStarWarsTCS.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\hello\\.nuget\\packages\\microsoft.net.illink.tasks\\9.0.3\\microsoft.net.illink.tasks.9.0.3.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\reloaded.hooks.definitions\\1.11.0\\reloaded.hooks.definitions.1.11.0.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\reloaded.mod.interfaces\\2.5.0\\reloaded.mod.interfaces.2.5.0.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\reloaded.sharedlib.hooks\\1.9.0\\reloaded.sharedlib.hooks.1.9.0.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\microsoft.netcore.app.ref\\9.0.23\\microsoft.netcore.app.ref.9.0.23.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\9.0.23\\microsoft.windowsdesktop.app.ref.9.0.23.nupkg.sha512",
+    "C:\\Users\\hello\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\9.0.23\\microsoft.aspnetcore.app.ref.9.0.23.nupkg.sha512"
+  ],
+  "logs": []
+}

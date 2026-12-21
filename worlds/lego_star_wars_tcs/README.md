@@ -1,0 +1,7 @@
+# LEGO Star Wars: The Complete Saga — World Scaffold
+
+This Archipelago world defines 694 checks: 504 chapter checks across Episodes I–VI, 89 Characters shop purchases (including Indiana Jones), 44 Extras shop purchases, 55 Story/Anakin's Flight character/vehicle unlock checks, the Indiana Jones Trailer check, and the All Minikits Slave I check. Those unlock checks come from characters and vehicles declared as playable in the extracted chapter scripts and collectible as Story unlocks (plus Anakin's Flight for Naboo Starfighter). Story, Free Play, and Challenge unlock items are shuffled independently; each mode's checks require its corresponding unlock. Episode I Chapter 1 is the starting Story chapter. The pool also includes 124 character unlocks, 21 selectable vehicle unlocks, and random colored stud filler (`Silver Stud`, `Gold Stud`, `Blue Stud`, `Purple Stud`). Qui-Gon Jinn and Obi-Wan Kenobi remain available at the start. The goal requires every check, including all 36 Challenge Completion checks. No Gold Brick locations are added.
+
+Characters, abilities, and Extras are not randomized yet. Characters shop purchases are checks; the client reads the game's dedicated purchase-bit array, separate from character unlock flags. Receiving a Chapter Unlock opens the corresponding level; Free Play and Challenge unlocks are enforced separately by the client.
+
+See the [project overview](../../README.md) for client and build status.
