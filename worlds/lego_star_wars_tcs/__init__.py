@@ -383,7 +383,7 @@ class TCSWorld(World):
                 "character_count": len(CHARACTER_UNLOCK_ITEM_TABLE),
                 "vehicle_count": len(VEHICLE_UNLOCK_ITEM_TABLE), "randomized_chapter_unlocks": True,
                 "goal": "all_checks", "level_unlock_checks": len(STORY_UNLOCK_CHECKS),
-                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 17}
+                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 18}
 
     def set_completion_condition(self) -> None:
         # The goal is every location. Every access rule above needs only chapter, Free Play and Challenge

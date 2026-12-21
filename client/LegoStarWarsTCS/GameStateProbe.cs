@@ -631,13 +631,13 @@ internal static class GameStateProbe
         var challengeAllowed = challengeUnlocks.Contains(chapter.ChapterIndex);
         if (sample.ChapterDoorMode == 1 && !freePlayAllowed)
         {
-            logger.WriteLine($"Blocked Free Play for chapter index {chapter.ChapterIndex}; its Free Play Unlock has not been received.");
+            logger.WriteLine($"Blocked Free Play for chapter index {chapter.ChapterIndex}; its Free Play Unlock has not been received. ({sample})");
             WriteUInt32(ChapterDoorMode, 0);
             WriteUInt32(CharacterSwapEnabled, 0);
         }
         else if (sample.ChapterDoorMode == 2 && !challengeAllowed)
         {
-            logger.WriteLine($"Blocked Challenge mode for chapter index {chapter.ChapterIndex}; its Challenge Unlock has not been received.");
+            logger.WriteLine($"Blocked Challenge mode for chapter index {chapter.ChapterIndex}; its Challenge Unlock has not been received. ({sample})");
             WriteUInt32(ChapterDoorMode, 0);
             WriteUInt32(ChallengeMode, 0);
             WriteUInt32(CharacterSwapEnabled, 0);

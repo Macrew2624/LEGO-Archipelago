@@ -21,10 +21,18 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORLD = ROOT / "worlds" / "lego_star_wars_tcs"
 OUTPUT = WORLD / "ability_data.py"
 
-# Imperial panel access has no keyword of its own. Stormtrooper-variant characters with a blaster
-# are certain; the Imperial Guard shares the variant but carries a spear and is left out. Han and
-# Luke in stormtrooper disguise use the stormtrooper panels in the Death Star Story chapters.
-IMPERIAL_DISGUISES = {"hansolo_stormtrooper", "lukeskywalker_stormtrooper"}
+# Imperial panel access and Sith panel access have no reliable keyword, so both come from the LEGO
+# Games wiki's lists for The Complete Saga (2026-12-21). The wiki's Extra-toggle characters
+# (Imperial Engineer, AT-AT Driver, Scout Trooper) are not randomized items. clone_ep3_sand is
+# Commander Cody (name_id 171 in STUFF/TEXT/ENGLISH.TXT). Han and Luke in stormtrooper disguise
+# are not on the wiki's list, so they are left out.
+IMPERIAL_PROVIDERS = {
+    "clone_ep3_sand", "darthvader", "clone", "clone_ep3", "clone_ep3_pilot", "clone_ep3_swamp",
+    "clone_ep3_walker", "disguisedclone", "stormtrooper", "imperialshuttlepilot", "sandtrooper",
+    "beachtrooper", "deathstartrooper", "tiefighterpilot", "imperialofficer", "grandmofftarkin",
+    "snowtrooper", "imperialguard", "theemperor",
+}
+SITH_PROVIDERS = {"darthvader", "darthmaul", "countdooku", "theemperor"}
 
 
 def load_module(name: str):
@@ -84,7 +92,7 @@ def character_abilities(item_id: str, keywords: set[str], values: dict[str, str]
     abilities = set()
     if "jedi" in keywords and "no_force" not in keywords:
         abilities.add("jedi")
-    if keywords & {"choke", "lightning"}:
+    if item_id in SITH_PROVIDERS:
         abilities.add("sith")
     if "zipup" in keywords:
         abilities.add("grapple")
@@ -95,7 +103,7 @@ def character_abilities(item_id: str, keywords: set[str], values: dict[str, str]
         abilities.add("short")
     if keywords & {"jetpack", "hover_wings"} or "hover_time" in values:
         abilities.add("hover")
-    if (values.get("variant") == "stormtrooper" and "blaster" in keywords) or item_id in IMPERIAL_DISGUISES:
+    if item_id in IMPERIAL_PROVIDERS:
         abilities.add("imperial")
     return abilities
 
@@ -114,6 +122,9 @@ def main() -> None:
     table = read_save_table(chars)
     characters = load_module("character_data").CHARACTER_SAVE_INDICES
     vehicles = load_module("vehicle_data").VEHICLE_SAVE_INDICES
+    missing = (IMPERIAL_PROVIDERS | SITH_PROVIDERS) - characters.keys()
+    if missing:
+        sys.exit(f"Unknown character ids in provider lists: {sorted(missing)}")
     result: dict[str, list[str]] = {}
     for item_id, index in {**characters, **vehicles}.items():
         directory, name = table[index]
