@@ -32,6 +32,10 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
     public event Action<long, long, string, long>? ItemReceived;
     public event Action<long>? ItemIndexAdvanced;
     public event Action? SessionConnected;
+    /// <summary>The slot's options from the Connected packet, or null if it had none.</summary>
+    public JsonElement? SlotData { get; private set; }
+    /// <summary>Every location in this slot (checked or not), from the Connected packet.</summary>
+    public IReadOnlySet<long>? ServerLocations { get; private set; }
     public Task Completion
     {
         get
@@ -70,7 +74,7 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
             cmd = "Connect", password = string.IsNullOrWhiteSpace(config.Password) ? null : config.Password,
             game = GameName, name = config.SlotName, uuid = Guid.NewGuid().ToString(),
             version = new { major = 0, minor = 6, build = 0, @class = "Version" },
-            tags = Array.Empty<string>(), items_handling = 7, slot_data = false
+            tags = Array.Empty<string>(), items_handling = 7, slot_data = true
         };
         var connectDiagnostic = JsonSerializer.Serialize(new[] { connectPacket });
         _logger.WriteLine($"Sending Archipelago Connect packet: {RedactPassword(connectDiagnostic)}");
@@ -98,6 +102,9 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
                 }
                 if (command.TryGetProperty("checked_locations", out var locations))
                     AddLocations(locations);
+                if (command.TryGetProperty("slot_data", out var slotData) && slotData.ValueKind == JsonValueKind.Object)
+                    SlotData = slotData.Clone();
+                ServerLocations = ReadServerLocations(command);
                 _logger.WriteLine($"Authenticated with Archipelago as '{config.SlotName}'.");
                 SessionConnected?.Invoke();
                 // Continue draining the receive queue for the lifetime of this session.
@@ -235,6 +242,17 @@ internal sealed class ArchipelagoConnection : IAsyncDisposable
                 _logger.WriteLine($"Archipelago rejected a packet as invalid: {command}");
                 break;
         }
+    }
+
+    private static IReadOnlySet<long>? ReadServerLocations(JsonElement connected)
+    {
+        if (!connected.TryGetProperty("missing_locations", out var missing) || missing.ValueKind != JsonValueKind.Array ||
+            !connected.TryGetProperty("checked_locations", out var done) || done.ValueKind != JsonValueKind.Array)
+            return null;
+        var all = new HashSet<long>();
+        foreach (var value in missing.EnumerateArray().Concat(done.EnumerateArray()))
+            if (value.TryGetInt64(out var id)) all.Add(id);
+        return all;
     }
 
     private void AddLocations(JsonElement locations)

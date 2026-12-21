@@ -22,6 +22,14 @@ public class Mod : ModBase // <= Do not Remove.
     private const long FirstChapterUnlockItemId = 1_234_567_100;
     private const int ChapterUnlockItemCount = 36;
     private const long FirstCharacterUnlockItemId = 1_234_567_200;
+    private const long FirstExtraItemId = 1_234_567_700;
+    private const int ExtraItemCount = 44;
+    private const long FirstBonusLevelLocationId = 1_234_575_000;
+    private const int BonusLevelLocationCount = 5;
+    private static readonly string[] BonusLevelNames =
+        { "Pod Race (Original)", "Gunship Cavalry (Original)", "A New Hope", "New Town", "LEGO City" };
+    private const long FirstEpisodeBonusLocationId = 1_234_575_100;
+    private const int EpisodeBonusLocationCount = 12;
     private const int CharacterUnlockItemCount = 124;
     private const long FirstVehicleUnlockItemId = 1_234_567_400;
     private const int VehicleUnlockItemCount = 21;
@@ -107,6 +115,11 @@ public class Mod : ModBase // <= Do not Remove.
     private bool _recognizedGameBuild;
     private volatile bool _playableUnlockRandomizationActive;
     private volatile bool _sessionReady;
+    // Replaced as a whole on each connection, so readers on other threads never see a half-updated set.
+    private volatile SlotOptions _slotOptions = SlotOptions.Default;
+    // Every location in the connected slot, from the server; null until connected. Locations depend on
+    // the slot's options, so the all-checks goal follows the server's list.
+    private volatile IReadOnlySet<long>? _serverLocations;
 
     public Mod(ModContext context)
     {
@@ -136,6 +149,7 @@ public class Mod : ModBase // <= Do not Remove.
                     () => _playableUnlockRandomizationActive ? _checkStore.UnlockedChapterIndexes : null,
                     () => _playableUnlockRandomizationActive ? _checkStore.UnlockedFreePlayChapterIndexes : null,
                     () => _playableUnlockRandomizationActive ? _checkStore.UnlockedChallengeChapterIndexes : null,
+                    () => _playableUnlockRandomizationActive && _slotOptions.RandomizeExtras ? _checkStore.UnlockedExtraSlots : null,
                     () => _checkStore.CompletedStoryChapterIndexes,
                     chapterIndex => _checkStore.MarkStoryChapterCompletedAsync(chapterIndex, _lifetime.Token),
                     () => _configuration.LogGameStateDiagnostics && _sessionReady,
@@ -196,6 +210,9 @@ public class Mod : ModBase // <= Do not Remove.
             connection.ItemReceived += ApplyReceivedItem;
             connection.SessionConnected += () =>
             {
+                _slotOptions = SlotOptions.FromSlotData(connection.SlotData);
+                _serverLocations = connection.ServerLocations;
+                _logger.WriteLine($"[{_modConfig.ModId}] Slot options: {_slotOptions}");
                 _playableUnlockRandomizationActive = true;
                 _logger.WriteLine($"[{_modConfig.ModId}] Authenticated session active; randomized unlock enforcement is now enabled.");
             };
@@ -216,8 +233,8 @@ public class Mod : ModBase // <= Do not Remove.
                         return nextItemIndex;
                     }, _lifetime.Token);
                 await connection.ReplayLocationChecksAsync(_checkStore.Locations, _lifetime.Token);
-                _logger.WriteLine($"[{_modConfig.ModId}] Local check progress: {_checkStore.Locations.Count}/{TotalCheckCount} checks recorded.");
-                if (HasReportedAllCurrentChecks())
+                _logger.WriteLine($"[{_modConfig.ModId}] Local check progress: {_checkStore.Locations.Count}/{_serverLocations?.Count ?? TotalCheckCount} checks recorded.");
+                if (IsGoalComplete())
                     await connection.ReportGoalCompletionAsync(_lifetime.Token);
                 await connection.Completion;
                 if (!_lifetime.IsCancellationRequested)
@@ -278,6 +295,13 @@ public class Mod : ModBase // <= Do not Remove.
             _checkStore.AddUnlockedChapter(chapterIndex);
             GameStateProbe.UnlockStoryChapter(chapterIndex);
             _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Story: {ChapterNames[chapterIndex]} (received from location {sourceLocationId}).");
+            if (_slotOptions.BundleModeUnlocks)
+            {
+                // With bundled mode unlocks the seed has no Free Play or Challenge items; the Chapter Unlock opens both.
+                _checkStore.AddUnlockedFreePlayChapter(chapterIndex);
+                _checkStore.AddUnlockedChallengeChapter(chapterIndex);
+                _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Free Play and Challenge mode: {ChapterNames[chapterIndex]} (bundled with its Chapter Unlock).");
+            }
             return;
         }
 
@@ -294,6 +318,14 @@ public class Mod : ModBase // <= Do not Remove.
             var chapterIndex = (int)(itemId - FirstChallengeUnlockItemId);
             _checkStore.AddUnlockedChallengeChapter(chapterIndex);
             _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Challenge mode: {ChapterNames[chapterIndex]} (received from location {sourceLocationId}).");
+            return;
+        }
+
+        if (itemId >= FirstExtraItemId && itemId < FirstExtraItemId + ExtraItemCount)
+        {
+            var extraSlot = (int)(itemId - FirstExtraItemId);
+            _checkStore.AddUnlockedExtra(extraSlot);
+            _logger.WriteLine($"[{_modConfig.ModId}] Unlocked Extra slot {extraSlot} from location {sourceLocationId}.");
             return;
         }
 
@@ -357,7 +389,7 @@ public class Mod : ModBase // <= Do not Remove.
                 try
                 {
                     await _archipelagoConnection.SendLocationCheckAsync(locationId, cancellationToken);
-                    if (HasReportedAllCurrentChecks())
+                    if (IsGoalComplete())
                         await _archipelagoConnection.ReportGoalCompletionAsync(cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -389,6 +421,13 @@ public class Mod : ModBase // <= Do not Remove.
             return "All Minikits - Unlock Slave I";
         if (locationId == FirstSpecialUnlockLocationId + 1)
             return "Indiana Jones Trailer";
+        if (locationId >= FirstBonusLevelLocationId && locationId < FirstBonusLevelLocationId + BonusLevelLocationCount)
+            return $"Bonus Level - {BonusLevelNames[locationId - FirstBonusLevelLocationId]} Completion";
+        if (locationId >= FirstEpisodeBonusLocationId && locationId < FirstEpisodeBonusLocationId + EpisodeBonusLocationCount)
+        {
+            var offset = (int)(locationId - FirstEpisodeBonusLocationId);
+            return $"Episode {offset / 2 + 1} - {(offset % 2 == 0 ? "Character" : "Minikit")} Bonus Completion";
+        }
         if (locationId >= FirstCollectibleLocationId && locationId < FirstCollectibleLocationId + CollectibleLocationCount)
         {
             var offset = (int)(locationId - FirstCollectibleLocationId);
@@ -408,9 +447,41 @@ public class Mod : ModBase // <= Do not Remove.
         return string.Join(" -> ", details);
     }
 
-    private bool HasReportedAllCurrentChecks()
+    private bool IsGoalComplete()
     {
+        var options = _slotOptions;
         var reportedLocations = _checkStore.Locations.ToHashSet();
+        return options.Goal switch
+        {
+            SlotOptions.StoryChaptersGoal => CountReported(reportedLocations, FirstStoryLocationId, StoryLocationCount) == StoryLocationCount,
+            SlotOptions.PercentagesGoal => HasReachedPercentages(reportedLocations, options),
+            _ => _serverLocations is { } serverLocations
+                ? serverLocations.All(reportedLocations.Contains)
+                : HasReportedAllChecks(reportedLocations),
+        };
+    }
+
+    private static int CountReported(HashSet<long> reportedLocations, long firstLocationId, int count) =>
+        Enumerable.Range(0, count).Count(index => reportedLocations.Contains(firstLocationId + index));
+
+    // Matches the world: each group needs ceil(percentage x size / 100) of its checks.
+    private static int Needed(int percentage, int size) => (percentage * size + 99) / 100;
+
+    private static bool HasReachedPercentages(HashSet<long> reportedLocations, SlotOptions options)
+    {
+        var minikits = Enumerable.Range(0, CollectibleLocationCount)
+            .Count(offset => offset % 12 < 10 && reportedLocations.Contains(FirstCollectibleLocationId + offset));
+        return minikits >= Needed(options.MinikitPercentage, StoryLocationCount * 10) &&
+            CountReported(reportedLocations, FirstChallengeLocationId, ChallengeLocationCount) >=
+                Needed(options.ChallengePercentage, ChallengeLocationCount) &&
+            CountReported(reportedLocations, FirstShopPurchaseLocationId, ShopPurchaseLocationCount) >=
+                Needed(options.CharactersShopPercentage, ShopPurchaseLocationCount) &&
+            CountReported(reportedLocations, FirstExtraShopPurchaseLocationId, ExtraShopPurchaseLocationCount) >=
+                Needed(options.ExtrasShopPercentage, ExtraShopPurchaseLocationCount);
+    }
+
+    private static bool HasReportedAllChecks(HashSet<long> reportedLocations)
+    {
         for (var index = 0; index < CollectibleLocationCount; index++)
             if (!reportedLocations.Contains(FirstCollectibleLocationId + index)) return false;
         for (var index = 0; index < StoryLocationCount; index++)

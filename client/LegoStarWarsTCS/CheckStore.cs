@@ -12,6 +12,7 @@ internal sealed class CheckStore
     private string? _sessionIdentity;
     private readonly HashSet<int> _unlockedCharacterIndexes = new();
     private readonly HashSet<int> _unlockedVehicleIndexes = new();
+    private readonly HashSet<int> _unlockedExtraSlots = new();
     private readonly HashSet<int> _unlockedChapterIndexes = new();
     private readonly HashSet<int> _unlockedFreePlayChapterIndexes = new();
     private readonly HashSet<int> _unlockedChallengeChapterIndexes = new();
@@ -24,6 +25,7 @@ internal sealed class CheckStore
         public string? SessionIdentity { get; set; }
         public HashSet<int> UnlockedCharacterIndexes { get; set; } = new();
         public HashSet<int> UnlockedVehicleIndexes { get; set; } = new();
+        public HashSet<int> UnlockedExtraSlots { get; set; } = new();
         public HashSet<int> UnlockedChapterIndexes { get; set; } = new();
         public HashSet<int> UnlockedFreePlayChapterIndexes { get; set; } = new();
         public HashSet<int> UnlockedChallengeChapterIndexes { get; set; } = new();
@@ -50,6 +52,7 @@ internal sealed class CheckStore
                         _sessionIdentity = state.SessionIdentity;
                         _unlockedCharacterIndexes.UnionWith(state.UnlockedCharacterIndexes ?? Enumerable.Empty<int>());
                         _unlockedVehicleIndexes.UnionWith(state.UnlockedVehicleIndexes ?? Enumerable.Empty<int>());
+                        _unlockedExtraSlots.UnionWith(state.UnlockedExtraSlots ?? Enumerable.Empty<int>());
                         _unlockedChapterIndexes.UnionWith(state.UnlockedChapterIndexes ?? Enumerable.Empty<int>());
                         _unlockedFreePlayChapterIndexes.UnionWith(state.UnlockedFreePlayChapterIndexes ?? Enumerable.Empty<int>());
                         _unlockedChallengeChapterIndexes.UnionWith(state.UnlockedChallengeChapterIndexes ?? Enumerable.Empty<int>());
@@ -135,6 +138,7 @@ internal sealed class CheckStore
                 _nextItemIndex = 0;
                 lock (_unlockedCharacterIndexes) _unlockedCharacterIndexes.Clear();
                 lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Clear();
+                lock (_unlockedExtraSlots) _unlockedExtraSlots.Clear();
                 lock (_unlockedChapterIndexes) _unlockedChapterIndexes.Clear();
                 lock (_unlockedFreePlayChapterIndexes) _unlockedFreePlayChapterIndexes.Clear();
                 lock (_unlockedChallengeChapterIndexes) _unlockedChallengeChapterIndexes.Clear();
@@ -219,6 +223,16 @@ internal sealed class CheckStore
         lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Add(vehicleIndex);
     }
 
+    public IReadOnlyCollection<int> UnlockedExtraSlots
+    {
+        get { lock (_unlockedExtraSlots) return _unlockedExtraSlots.ToArray(); }
+    }
+
+    public void AddUnlockedExtra(int extraSlot)
+    {
+        lock (_unlockedExtraSlots) _unlockedExtraSlots.Add(extraSlot);
+    }
+
     public async Task SetNextItemIndexAsync(long nextItemIndex, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
@@ -249,6 +263,8 @@ internal sealed class CheckStore
         lock (_unlockedCharacterIndexes) unlockedCharacters = new HashSet<int>(_unlockedCharacterIndexes);
         HashSet<int> unlockedVehicles;
         lock (_unlockedVehicleIndexes) unlockedVehicles = new HashSet<int>(_unlockedVehicleIndexes);
+        HashSet<int> unlockedExtras;
+        lock (_unlockedExtraSlots) unlockedExtras = new HashSet<int>(_unlockedExtraSlots);
         HashSet<int> unlockedChapters;
         lock (_unlockedChapterIndexes) unlockedChapters = new HashSet<int>(_unlockedChapterIndexes);
         HashSet<int> unlockedFreePlayChapters;
@@ -264,6 +280,7 @@ internal sealed class CheckStore
             SessionIdentity = _sessionIdentity,
             UnlockedCharacterIndexes = unlockedCharacters,
             UnlockedVehicleIndexes = unlockedVehicles,
+            UnlockedExtraSlots = unlockedExtras,
             UnlockedChapterIndexes = unlockedChapters,
             UnlockedFreePlayChapterIndexes = unlockedFreePlayChapters,
             UnlockedChallengeChapterIndexes = unlockedChallengeChapters,

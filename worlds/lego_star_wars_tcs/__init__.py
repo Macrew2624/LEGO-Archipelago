@@ -1,3 +1,5 @@
+import math
+
 from BaseClasses import Item, ItemClassification, Location, Region
 from worlds.AutoWorld import World
 from .character_data import CHARACTER_SAVE_INDICES
@@ -7,6 +9,7 @@ from .shop_requirement_data import CHARACTER_SHOP_REQUIREMENTS
 from .extra_shop_data import EXTRA_SHOP_PURCHASES
 from .story_unlock_check_data import STORY_UNLOCK_CHECKS, CHAPTER_STORY_UNLOCK_CHECKS
 from .ability_data import ITEM_ABILITIES
+from .options import Goal, TCSOptions
 
 
 GAME_NAME = "Lego Star Wars: The Complete Saga"
@@ -192,11 +195,34 @@ SPECIAL_UNLOCK_LOCATION_TABLE = {
     "All Minikits - Unlock Slave I": BASE_ID + 7_000,
     "Indiana Jones Trailer": BASE_ID + 7_001,
 }
+# Cantina bonus-room levels behind Gold Brick doors: (name, game area id, Gold Bricks needed, needs every
+# character ability). Area ids index the save-data array the client reads; door costs come from the
+# reference TCS world. Anakin's Flight (30 bricks) already has its Naboo Starfighter unlock check.
+BONUS_LEVELS = (
+    ("Pod Race (Original)", 4, 10, False),
+    ("Gunship Cavalry (Original)", 15, 10, False),
+    ("A New Hope", 29, 20, True),
+    ("New Town", 57, 50, True),
+    ("LEGO City", 59, 10, True),
+)
+BONUS_LEVEL_LOCATION_TABLE = {
+    f"Bonus Level - {name} Completion": BASE_ID + 8_000 + index for index, (name, *_rest) in enumerate(BONUS_LEVELS)
+}
+# Each episode's Character Bonus and Minikit Bonus, in client order: episode by episode, Character first.
+EPISODE_BONUS_LOCATION_TABLE = {
+    f"{episode} - {kind} Bonus Completion": BASE_ID + 8_100 + index
+    for index, (episode, kind) in enumerate(
+        (episode, kind) for episode in CHAPTERS for kind in ("Character", "Minikit"))
+}
 ALL_LOCATION_TABLE = {
     **STORY_LOCATION_TABLE, **LOCATION_TABLE, **CHALLENGE_LOCATION_TABLE,
     **SHOP_PURCHASE_LOCATION_TABLE, **EXTRA_SHOP_PURCHASE_LOCATION_TABLE,
     **LEVEL_COMPLETION_UNLOCK_LOCATION_TABLE, **SPECIAL_UNLOCK_LOCATION_TABLE,
+    **BONUS_LEVEL_LOCATION_TABLE, **EPISODE_BONUS_LOCATION_TABLE,
 }
+# Extras as items: the item id is the Extra's shop slot, which is also its bit in the game's
+# unlocked-Extras array.
+EXTRA_ITEM_TABLE = {f"Extra: {name}": BASE_ID + 700 + slot for name, slot, _chapter in EXTRA_SHOP_PURCHASES}
 
 # Free Play and Challenge let the player switch only between unlocked characters, and the client keeps
 # every randomized character locked until its item arrives. Qui-Gon Jinn and Obi-Wan Kenobi are always
@@ -237,6 +263,7 @@ ITEM_NAME_TO_ID.update(FREE_PLAY_UNLOCK_ITEM_TABLE)
 ITEM_NAME_TO_ID.update(CHALLENGE_UNLOCK_ITEM_TABLE)
 ITEM_NAME_TO_ID.update(CHARACTER_UNLOCK_ITEM_TABLE)
 ITEM_NAME_TO_ID.update(VEHICLE_UNLOCK_ITEM_TABLE)
+ITEM_NAME_TO_ID.update(EXTRA_ITEM_TABLE)
 
 
 class TCSItem(Item):
@@ -252,6 +279,8 @@ class TCSWorld(World):
 
     game = GAME_NAME
     topology_present = True
+    options_dataclass = TCSOptions
+    options: TCSOptions
 
     item_name_to_id = ITEM_NAME_TO_ID
     location_name_to_id = ALL_LOCATION_TABLE
@@ -260,25 +289,32 @@ class TCSWorld(World):
         """Add Story, Free Play collectible, and Challenge Completion checks."""
         menu = Region("Menu", self.player, self.multiworld)
         levels = Region("Chapter Checks", self.player, self.multiworld)
-        levels.add_locations(ALL_LOCATION_TABLE, TCSLocation)
+        levels.add_locations(self.enabled_location_table(), TCSLocation)
         menu.connect(levels, "Enter Chapters")
         self.multiworld.regions.extend([menu, levels])
+
+    def enabled_location_table(self) -> dict[str, int]:
+        excluded = {}
+        if not self.options.bonus_levels:
+            excluded |= BONUS_LEVEL_LOCATION_TABLE
+        if not self.options.episode_bonuses:
+            excluded |= EPISODE_BONUS_LOCATION_TABLE
+        return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in excluded}
 
     def create_items(self) -> None:
         """Start at Episode I Chapter 1; shuffle all other level and mode unlocks."""
         starting_unlock = f"Chapter Unlock: {chapter_label(STARTING_CHAPTER_INDEX)}"
         self.multiworld.push_precollected(self.create_item(starting_unlock))
+        item_names = [name for name in STORY_UNLOCK_ITEM_TABLE if name != starting_unlock]
+        if not self.options.bundle_mode_unlocks:
+            item_names += [*FREE_PLAY_UNLOCK_ITEM_TABLE, *CHALLENGE_UNLOCK_ITEM_TABLE]
+        item_names += [*CHARACTER_UNLOCK_ITEM_TABLE, *VEHICLE_UNLOCK_ITEM_TABLE]
+        if self.options.randomize_extras:
+            item_names += EXTRA_ITEM_TABLE
+        self.multiworld.itempool.extend(self.create_item(name) for name in item_names)
+        location_count = len(self.multiworld.get_unfilled_locations(self.player))
         self.multiworld.itempool.extend(
-            self.create_item(item_name) for item_name in STORY_UNLOCK_ITEM_TABLE if item_name != starting_unlock)
-        self.multiworld.itempool.extend(self.create_item(item_name) for item_name in FREE_PLAY_UNLOCK_ITEM_TABLE)
-        self.multiworld.itempool.extend(self.create_item(item_name) for item_name in CHALLENGE_UNLOCK_ITEM_TABLE)
-        self.multiworld.itempool.extend(self.create_item(item_name) for item_name in CHARACTER_UNLOCK_ITEM_TABLE)
-        self.multiworld.itempool.extend(self.create_item(item_name) for item_name in VEHICLE_UNLOCK_ITEM_TABLE)
-        filler_count = (len(ALL_LOCATION_TABLE) - (len(STORY_UNLOCK_ITEM_TABLE) - 1)
-                        - len(FREE_PLAY_UNLOCK_ITEM_TABLE) - len(CHALLENGE_UNLOCK_ITEM_TABLE)
-                        - len(CHARACTER_UNLOCK_ITEM_TABLE) - len(VEHICLE_UNLOCK_ITEM_TABLE))
-        self.multiworld.itempool.extend(
-            self.create_item(self.get_filler_item_name()) for _ in range(filler_count))
+            self.create_item(self.get_filler_item_name()) for _ in range(location_count - len(item_names)))
 
     def get_filler_item_name(self) -> str:
         return self.random.choice(STUD_FILLER_ITEMS)
@@ -286,7 +322,8 @@ class TCSWorld(World):
     def can_play_mode(self, state, chapter_index: int, mode_unlock: str) -> bool:
         """True when a chapter's Free Play or Challenge mode is open and its ability needs are met."""
         player = self.player
-        return (state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and state.has(mode_unlock, player)
+        return (state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player)
+                and (self.options.bundle_mode_unlocks or state.has(mode_unlock, player))
                 and all(state.has_any(providers, player) for providers in CHAPTER_ABILITY_PROVIDERS[chapter_index]))
 
     def has_counted_story_completion(self, state, chapter_index: int) -> bool:
@@ -297,11 +334,46 @@ class TCSWorld(World):
         and the Characters shop's area_complete entries.
         """
         player = self.player
-        return state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and state.has_any(
-            (FREE_PLAY_UNLOCK_NAMES[chapter_index], CHALLENGE_UNLOCK_NAMES[chapter_index]), player)
+        return state.has(CHAPTER_UNLOCK_NAMES[chapter_index], player) and (
+            self.options.bundle_mode_unlocks or state.has_any(
+                (FREE_PLAY_UNLOCK_NAMES[chapter_index], CHALLENGE_UNLOCK_NAMES[chapter_index]), player))
+
+    def gold_brick_count(self, state) -> int:
+        """Gold Bricks logic can count on: Story, plus True Jedi and Minikits in Free Play, per chapter.
+        Challenge and bonus-level bricks are left out, which only makes doors open later in logic."""
+        return sum(
+            (1 if self.has_counted_story_completion(state, index) else 0)
+            + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0)
+            for index in range(len(CHAPTER_ENTRIES)))
+
+    def has_all_abilities(self, state, include_vehicles: bool = False) -> bool:
+        player = self.player
+        abilities = CHARACTER_ABILITY_REQUIREMENTS + (VEHICLE_ABILITY_REQUIREMENTS if include_vehicles else ())
+        return all(state.has_any(ABILITY_PROVIDERS[ability], player) for ability in abilities)
+
+    def set_bonus_rules(self) -> None:
+        if self.options.bonus_levels:
+            for name, _area, bricks, needs_abilities in BONUS_LEVELS:
+                self.get_location(f"Bonus Level - {name} Completion").access_rule = \
+                    lambda state, b=bricks, a=needs_abilities: (
+                        self.gold_brick_count(state) >= b and (not a or self.has_all_abilities(state)))
+        if self.options.episode_bonuses:
+            # An episode's bonus door opens once all six of its chapters are complete in Story. The
+            # Character Bonus gives a Free Play set of characters, so it needs every character ability.
+            # The Minikit Bonus is played in Minikit vehicles and needs at least one built, so one
+            # chapter of the episode with all its Minikits reachable in Free Play.
+            for episode_index, episode in enumerate(CHAPTERS):
+                chapters = range(episode_index * 6, episode_index * 6 + 6)
+                self.get_location(f"{episode} - Character Bonus Completion").access_rule = \
+                    lambda state, c=chapters: all(self.has_counted_story_completion(state, i) for i in c) \
+                    and self.has_all_abilities(state)
+                self.get_location(f"{episode} - Minikit Bonus Completion").access_rule = \
+                    lambda state, c=chapters: all(self.has_counted_story_completion(state, i) for i in c) \
+                    and any(self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i]) for i in c)
 
     def set_rules(self) -> None:
         player = self.player
+        self.set_bonus_rules()
         for index, chapter_unlock in enumerate(CHAPTER_UNLOCK_NAMES):
             self.get_location(f"{chapter_label(index)} - Story Completion").access_rule = \
                 lambda state, item=chapter_unlock: state.has(item, player)
@@ -342,11 +414,7 @@ class TCSWorld(World):
                 # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play. The client
                 # clears a chapter's completion byte until its Free Play or Challenge Unlock arrives, so the
                 # Story brick may not count in game before then; only count it once either unlock is held.
-                location.access_rule = lambda state: sum(
-                    (1 if self.has_counted_story_completion(state, index) else 0)
-                    + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0)
-                    for index in range(len(CHAPTER_ENTRIES))
-                ) >= 30
+                location.access_rule = lambda state: self.gold_brick_count(state) >= 30
                 continue
             eligible_chapters = [chapter for chapter, check_indices in CHAPTER_STORY_UNLOCK_CHECKS.items()
                                  if check_index in check_indices]
@@ -370,6 +438,9 @@ class TCSWorld(World):
             return TCSItem(name, ItemClassification.progression, CHARACTER_UNLOCK_ITEM_TABLE[name], self.player)
         if name in VEHICLE_UNLOCK_ITEM_TABLE:
             return TCSItem(name, ItemClassification.progression, VEHICLE_UNLOCK_ITEM_TABLE[name], self.player)
+        if name in EXTRA_ITEM_TABLE:
+            # Extras change how the game plays but no location needs one.
+            return TCSItem(name, ItemClassification.useful, EXTRA_ITEM_TABLE[name], self.player)
         try:
             code, classification = ITEM_TABLE[name]
         except KeyError as error:
@@ -382,14 +453,62 @@ class TCSWorld(World):
                 "free_play_unlocks": True, "challenge_unlocks": True, "challenge_completions": True,
                 "character_count": len(CHARACTER_UNLOCK_ITEM_TABLE),
                 "vehicle_count": len(VEHICLE_UNLOCK_ITEM_TABLE), "randomized_chapter_unlocks": True,
-                "goal": "all_checks", "level_unlock_checks": len(STORY_UNLOCK_CHECKS),
-                "total_checks": len(ALL_LOCATION_TABLE), "logic_version": 18}
+                "goal": self.options.goal.current_key, "level_unlock_checks": len(STORY_UNLOCK_CHECKS),
+                "minikit_percentage": self.options.minikit_percentage.value,
+                "challenge_percentage": self.options.challenge_percentage.value,
+                "characters_shop_percentage": self.options.characters_shop_percentage.value,
+                "extras_shop_percentage": self.options.extras_shop_percentage.value,
+                "bundle_mode_unlocks": bool(self.options.bundle_mode_unlocks),
+                "bonus_levels": bool(self.options.bonus_levels),
+                "episode_bonuses": bool(self.options.episode_bonuses),
+                "randomize_extras": bool(self.options.randomize_extras),
+                "total_checks": len(self.enabled_location_table()), "logic_version": 21}
 
     def set_completion_condition(self) -> None:
-        # The goal is every location. Every access rule above needs only chapter, Free Play and Challenge
-        # unlocks plus ability providers, so holding all of them reaches every location. Checking the
-        # items directly avoids 694 reachability checks on each sweep.
-        required = (*CHAPTER_UNLOCK_NAMES, *FREE_PLAY_UNLOCK_NAMES, *CHALLENGE_UNLOCK_NAMES)
         player = self.player
+        goal = self.options.goal.value
+        if goal == Goal.option_story_chapters:
+            # Story Completion needs only the Chapter Unlock.
+            self.multiworld.completion_condition[player] = \
+                lambda state: state.has_all(CHAPTER_UNLOCK_NAMES, player)
+            return
+        if goal == Goal.option_percentages:
+            self.set_percentage_completion_condition()
+            return
+        # Every check. Every access rule needs only chapter and mode unlocks plus ability providers, so
+        # holding all of them reaches every location. Checking the items directly avoids hundreds of
+        # reachability checks on each sweep.
+        required = CHAPTER_UNLOCK_NAMES
+        if not self.options.bundle_mode_unlocks:
+            required = (*required, *FREE_PLAY_UNLOCK_NAMES, *CHALLENGE_UNLOCK_NAMES)
         self.multiworld.completion_condition[player] = lambda state: state.has_all(required, player) and all(
             state.has_any(providers, player) for providers in ALL_ABILITY_PROVIDERS)
+
+    def set_percentage_completion_condition(self) -> None:
+        """Each group needs ceil(percentage x size / 100) of its checks; the client counts the same way."""
+        def needed(percentage: int, size: int) -> int:
+            return math.ceil(percentage * size / 100)
+
+        chapters = range(len(CHAPTER_ENTRIES))
+        minikits_needed = needed(self.options.minikit_percentage.value, 10 * len(CHAPTER_ENTRIES))
+        challenges_needed = needed(self.options.challenge_percentage.value, len(CHAPTER_ENTRIES))
+        shop_groups = [
+            ([self.get_location(name) for name in table], needed(percentage, len(table)))
+            for table, percentage in (
+                (SHOP_PURCHASE_LOCATION_TABLE, self.options.characters_shop_percentage.value),
+                (EXTRA_SHOP_PURCHASE_LOCATION_TABLE, self.options.extras_shop_percentage.value))
+            if needed(percentage, len(table)) > 0
+        ]
+
+        def goal_reached(state) -> bool:
+            # All ten Minikit checks of a chapter share one rule, so count open chapters.
+            if minikits_needed and 10 * sum(
+                    self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i]) for i in chapters) < minikits_needed:
+                return False
+            if challenges_needed and sum(
+                    self.can_play_mode(state, i, CHALLENGE_UNLOCK_NAMES[i]) for i in chapters) < challenges_needed:
+                return False
+            return all(sum(location.can_reach(state) for location in locations) >= count
+                       for locations, count in shop_groups)
+
+        self.multiworld.completion_condition[self.player] = goal_reached

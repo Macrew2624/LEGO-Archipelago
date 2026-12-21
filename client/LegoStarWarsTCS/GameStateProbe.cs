@@ -28,6 +28,24 @@ internal static class GameStateProbe
     private const int CharacterShopActiveIndexAddress = 0x0087BDF8;
     private const byte CantinaShopGameState = 8;
     private const byte CharactersShopType = 1;
+    private const byte ExtrasShopType = 2;
+    // Per-area save records start at Negotiations (area 0) and are 12 bytes apart; byte +1 is completion.
+    // Anakin's Flight (area 58) at AnakinsFlightSaveDataAddress follows the same layout.
+    private const int FirstAreaSaveDataAddress = 0x0086E0F4;
+    private const int AreaSaveDataStride = 12;
+    // Bonus-room levels: Pod Race (Original), Gunship Cavalry (Original), A New Hope, New Town, LEGO City.
+    private static readonly byte[] BonusLevelAreaIds = { 4, 15, 29, 57, 59 };
+    // Character Bonus then Minikit Bonus for Episodes I to VI.
+    private static readonly byte[] EpisodeBonusAreaIds = { 8, 9, 18, 19, 27, 28, 37, 38, 46, 47, 55, 56 };
+    private const long FirstBonusLevelLocationId = 1_234_575_000;
+    private const long FirstEpisodeBonusLocationId = 1_234_575_100;
+    // Extras: one bit per Extra in the unlocked array (Extra id = Extras shop slot), plus a per-Extra
+    // "enabled" toggle. Steam addresses converted from the reference TCS client's GOG addresses.
+    private const int UnlockedExtrasAddress = 0x0086E4C8;
+    private const int ExtraEnabledBaseAddress = 0x007F3DA0;
+    private const int ExtraEnabledStride = 0x20;
+    private const int ExtrasShopActiveIndexAddress = 0x0087BF0C;
+    private const int RandomizedExtraCount = 44;
     private const long FirstLocationId = 1_234_568_000;
     private const long FirstStoryLocationId = 1_234_569_000;
     private const long FirstChallengeLocationId = 1_234_570_000;
@@ -151,6 +169,11 @@ internal static class GameStateProbe
         }
         foreach (var offset in areaProgressOffsets)
             WriteByte(AnakinsFlightSaveDataAddress + offset, 0);
+        foreach (var area in BonusLevelAreaIds.Concat(EpisodeBonusAreaIds))
+        {
+            foreach (var offset in areaProgressOffsets)
+                WriteByte(AreaSaveDataAddress(area) + offset, 0);
+        }
         WriteByte(IndyTrailerWatchedAddress, 0);
 
         var zeroStuds = new byte[sizeof(uint)];
@@ -183,6 +206,7 @@ internal static class GameStateProbe
         Func<IReadOnlyCollection<int>?> getChapterUnlocks,
         Func<IReadOnlyCollection<int>?> getFreePlayUnlocks,
         Func<IReadOnlyCollection<int>?> getChallengeUnlocks,
+        Func<IReadOnlyCollection<int>?> getUnlockedExtras,
         Func<IReadOnlyCollection<int>> getCompletedStoryChapterIndexes,
         Func<int, Task> markStoryChapterCompletedAsync,
         Func<bool> isCheckDetectionActive,
@@ -248,6 +272,8 @@ internal static class GameStateProbe
                     itemEnforcementTicks = 0;
                     if (getPlayableItemUnlocks() is { } unlockedPlayableItems)
                         EnforcePlayableUnlocks(unlockedPlayableItems, sample.GameState);
+                    if (getUnlockedExtras() is { } unlockedExtras)
+                        EnforceExtraUnlocks(unlockedExtras, sample.GameState);
                 }
                 if (getChapterUnlocks() is { } unlockedChapters)
                     EnforceChapterUnlocks(unlockedChapters, logger);
@@ -490,6 +516,17 @@ internal static class GameStateProbe
             await reportLocationCheckAsync(FirstSpecialUnlockLocationId + 1);
         }
 
+        for (var index = 0; index < BonusLevelAreaIds.Length; index++)
+        {
+            if (ReadByte(AreaSaveDataAddress(BonusLevelAreaIds[index]) + 1) != 0)
+                await reportLocationCheckAsync(FirstBonusLevelLocationId + index);
+        }
+        for (var index = 0; index < EpisodeBonusAreaIds.Length; index++)
+        {
+            if (ReadByte(AreaSaveDataAddress(EpisodeBonusAreaIds[index]) + 1) != 0)
+                await reportLocationCheckAsync(FirstEpisodeBonusLocationId + index);
+        }
+
         var allMinikitsComplete = ChapterAreas.Values.All(chapter =>
             ReadByte(chapter.SaveDataAddress + 4) != 0 || ReadByte(chapter.SaveDataAddress + 5) >= 10);
         if (allMinikitsComplete)
@@ -602,6 +639,48 @@ internal static class GameStateProbe
             var isUnlocked = unlocked.Contains(characterIndex) && shopTemporarilyLockedSaveIndex != characterIndex;
             var value = isUnlocked ? (byte)0x03 : (byte)0x00;
             if (ReadByte(address) != value) WriteByte(address, value);
+        }
+    }
+
+    private static int AreaSaveDataAddress(byte area) => FirstAreaSaveDataAddress + area * AreaSaveDataStride;
+
+    /// <summary>
+    /// With randomized Extras, an Extra is unlocked only once its item arrives; buying it in the shop is
+    /// just a check. Locked Extras are also switched off in case they were enabled before.
+    /// </summary>
+    private static void EnforceExtraUnlocks(IReadOnlyCollection<int> unlockedExtraSlots, byte gameState)
+    {
+        EnsureSupportedProcess();
+        var unlocked = unlockedExtraSlots as HashSet<int> ?? new HashSet<int>(unlockedExtraSlots);
+        var purchaseFlags = Read(ExtraShopPurchaseFlags, ExtraShopPurchaseFlagBytes);
+        // Like the Characters shop: an Extra received but not yet bought must look locked while the
+        // shop cursor is on it, or the shop will not sell it and its check could never be sent.
+        int? shopTemporarilyLockedSlot = null;
+        if (gameState == CantinaShopGameState && ReadByte(ActiveShopTypeAddress) == ExtrasShopType)
+        {
+            var activeSlot = ReadByte(ExtrasShopActiveIndexAddress);
+            if (activeSlot < RandomizedExtraCount && (purchaseFlags[activeSlot / 8] & (1 << (activeSlot % 8))) == 0)
+                shopTemporarilyLockedSlot = activeSlot;
+        }
+
+        var current = Read(UnlockedExtrasAddress, ExtraShopPurchaseFlagBytes);
+        var desired = (byte[])current.Clone();
+        for (var slot = 0; slot < RandomizedExtraCount; slot++)
+        {
+            var mask = (byte)(1 << (slot % 8));
+            if (unlocked.Contains(slot) && slot != shopTemporarilyLockedSlot)
+            {
+                desired[slot / 8] |= mask;
+                continue;
+            }
+            desired[slot / 8] &= (byte)~mask;
+            var enabledAddress = ExtraEnabledBaseAddress + slot * ExtraEnabledStride;
+            if (ReadByte(enabledAddress) != 0) WriteByte(enabledAddress, 0);
+        }
+        // Bits past slot 43 (Adaptive Difficulty) keep whatever the game set.
+        for (var index = 0; index < desired.Length; index++)
+        {
+            if (desired[index] != current[index]) WriteByte(UnlockedExtrasAddress + index, desired[index]);
         }
     }
 
