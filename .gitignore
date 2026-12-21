@@ -14,7 +14,7 @@ __pycache__/
 *.pyc
 
 # Archipelago generation output (seeds are produced locally, not versioned)
-worlds/lego_star_wars_tcs/generation-output/
+worlds/*/generation-output/
 
 # Game binaries are copyrighted and must never be committed
 *.exe
