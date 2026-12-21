@@ -14,6 +14,7 @@ With default options the world defines 699 checks: the 5 bonus-level completions
 - **Episode Bonuses** (default off): adds a check for beating each episode's Character Bonus and Minikit Bonus in time (12 checks). Both open once all six of the episode's chapters are complete in Story; logic also expects every character ability for the Character Bonus and one of the episode's Minikit vehicles built for the Minikit Bonus. Super Story gives no Gold Brick and is not a check.
 - **Randomize Extras** (default off): the 44 Extras become items. Buying one in the Extras shop is still a check, but the Extra only works once its item arrives.
 - **Bundle Mode Unlocks** (default off): a Chapter Unlock also opens that chapter's Free Play and Challenge modes. The 72 Free Play and Challenge Unlock items leave the pool and Studs take their place.
+- **Open Levels** (default off): every chapter starts unlocked in Story, Free Play and Challenge. The unlock items become starting items and Studs take their place in the pool.
 
 ## Client status
 

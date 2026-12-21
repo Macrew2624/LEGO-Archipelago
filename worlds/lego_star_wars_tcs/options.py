@@ -51,6 +51,12 @@ class BundleModeUnlocks(Toggle):
     display_name = "Bundle Mode Unlocks"
 
 
+class OpenLevels(Toggle):
+    """Start with every chapter unlocked in Story, Free Play and Challenge. The unlock items become
+    starting items, and Studs fill their places in the pool."""
+    display_name = "Open Levels"
+
+
 class BonusLevels(DefaultOnToggle):
     """Add a check for completing each Gold Brick bonus level in the Cantina's bonus room: Pod Race
     (Original), Gunship Cavalry (Original), A New Hope, New Town and LEGO City. Their doors keep their
@@ -79,6 +85,7 @@ class TCSOptions(PerGameCommonOptions):
     characters_shop_percentage: CharactersShopPercentage
     extras_shop_percentage: ExtrasShopPercentage
     bundle_mode_unlocks: BundleModeUnlocks
+    open_levels: OpenLevels
     bonus_levels: BonusLevels
     episode_bonuses: EpisodeBonuses
     randomize_extras: RandomizeExtras

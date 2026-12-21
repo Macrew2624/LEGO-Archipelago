@@ -13,13 +13,17 @@ internal sealed record SlotOptions(
     int CharactersShopPercentage,
     int ExtrasShopPercentage,
     bool BundleModeUnlocks,
-    bool RandomizeExtras)
+    bool RandomizeExtras,
+    bool OpenLevels)
 {
     public const string AllChecksGoal = "all_checks";
     public const string StoryChaptersGoal = "story_chapters";
     public const string PercentagesGoal = "percentages";
 
-    public static SlotOptions Default { get; } = new(AllChecksGoal, 100, 100, 100, 100, false, false);
+    public static SlotOptions Default { get; } = new(AllChecksGoal, 100, 100, 100, 100, false, false, false);
+
+    // OpenLevels needs no client handling: the server sends every chapter and mode unlock as a starting
+    // item, which arrives and is applied like any received item. It is read so the client knows all options.
 
     public static SlotOptions FromSlotData(JsonElement? slotData)
     {
@@ -32,7 +36,8 @@ internal sealed record SlotOptions(
             ReadPercentage(data, "characters_shop_percentage"),
             ReadPercentage(data, "extras_shop_percentage"),
             ReadFlag(data, "bundle_mode_unlocks"),
-            ReadFlag(data, "randomize_extras"));
+            ReadFlag(data, "randomize_extras"),
+            ReadFlag(data, "open_levels"));
     }
 
     private static bool ReadFlag(JsonElement data, string name) =>

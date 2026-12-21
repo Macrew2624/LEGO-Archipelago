@@ -1,9 +1,75 @@
 from dataclasses import dataclass
 
-from Options import PerGameCommonOptions
+from Options import Choice, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
+
+
+class Goal(Choice):
+    """What you must do to complete your goal.
+
+    All Checks: check every location in your game.
+    Story Levels: complete Story mode in all 30 hero and villain levels.
+    Percentages: check the share of Minikits, True Hero targets, Characters shop purchases and Extras
+    purchases set by the four percentage options. Every location stays in the game; the percentages only
+    set what the goal needs.
+    """
+    display_name = "Goal"
+    option_all_checks = 0
+    option_story_levels = 1
+    option_percentages = 2
+    default = 0
+
+
+class GoalPercentage(Range):
+    range_start = 0
+    range_end = 100
+    default = 100
+
+
+class MinikitPercentage(GoalPercentage):
+    """With the Percentages goal: the share of the 300 Minikit checks needed."""
+    display_name = "Minikit Percentage"
+
+
+class TrueHeroPercentage(GoalPercentage):
+    """With the Percentages goal: the share of the 30 True Hero checks needed."""
+    display_name = "True Hero Percentage"
+
+
+class CharactersShopPercentage(GoalPercentage):
+    """With the Percentages goal: the share of the 53 character and vehicle purchases needed."""
+    display_name = "Characters Shop Percentage"
+
+
+class ExtrasShopPercentage(GoalPercentage):
+    """With the Percentages goal: the share of the 30 Red Brick Extras purchases needed."""
+    display_name = "Extras Shop Percentage"
+
+
+class BundleModeUnlocks(Toggle):
+    """A Level Unlock also opens that level's Free Play, instead of Free Play being its own item. Removes
+    30 items from the pool; their places are filled with Studs."""
+    display_name = "Bundle Mode Unlocks"
+
+
+class OpenLevels(Toggle):
+    """Start with every level unlocked in Story and Free Play. The unlock items become starting items, and
+    Studs fill their places in the pool."""
+    display_name = "Open Levels"
+
+
+class BonusLevels(DefaultOnToggle):
+    """Add a check for completing each of the two bonus levels, Wayne Manor and Arkham Asylum. Logic
+    expects every Story level complete and every suit and ability first."""
+    display_name = "Bonus Levels"
 
 
 @dataclass
 class LegoBatmanOptions(PerGameCommonOptions):
-    """Player options. Add them as the world grows; mirror each one in slot_data so the client can follow it
-    (see worlds/lego_star_wars_tcs/options.py and client/LegoStarWarsTCS/SlotOptions.cs for the pattern)."""
+    goal: Goal
+    minikit_percentage: MinikitPercentage
+    true_hero_percentage: TrueHeroPercentage
+    characters_shop_percentage: CharactersShopPercentage
+    extras_shop_percentage: ExtrasShopPercentage
+    bundle_mode_unlocks: BundleModeUnlocks
+    open_levels: OpenLevels
+    bonus_levels: BonusLevels

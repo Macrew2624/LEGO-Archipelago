@@ -1,6 +1,45 @@
 # Hand-off: LEGO Batman: The Videogame
 
-Written 2026-12-21, at the end of the LEGO Star Wars: The Complete Saga (TCS) work.
+Written 2026-12-21, at the end of the LEGO Star Wars: The Complete Saga (TCS) work. Session 2's status
+(the world now generates) is in the next section. The rest is the original note.
+
+## Status after session 2 (2026-12-21)
+
+- **Extraction:** the owner had already extracted the `.DAT`s into the game folder (`LEVELS/`, `CHARS/`,
+  `STUFF/`, `SCRIPTS/`...). How they did it is still unrecorded; ask, and note it in `local-setup`.
+- **Data:** `tools/extract_batman_data.py "<game folder>"` writes `worlds/lego_batman/level_data.py`,
+  `character_data.py`, `extra_data.py` and `suit_data.py`. Its docstring lists the source file for every value.
+- **Design agreed with the owner:** checks are Story completion, Free Play collectibles (10 Minikits, Red
+  Brick, Citizen in Peril), True Hero, Characters shop purchases, Red Brick Extras purchases, Story
+  character unlocks and two bonus levels (option). Items are Level Unlocks (hero and villain in one pool,
+  with all of Hero Chapter 1 open at the start), Free Play Unlocks, the 8 special suits, and every character and vehicle except
+  Batman and Robin. The goals and options mirror TCS. True Hero counts as reachable in Story, and Hero Chapter 1
+  starts open (owner's choices: with only Hero 1-1 open, solo seeds often failed to fill).
+- **Generation:** works alongside TCS (10 of 10 seeds) and alone. `lego_batman.apworld` is installed in
+  `C:\ProgramData\Archipelago\custom_worlds`.
+- **Content found in the files:**
+  - Area indices are positions in `AREAS.TXT`: hero levels 4-22, villain levels 24-38, Wayne Manor 39,
+    Arkham Asylum 40.
+  - Character save indices are positions in `CHARS.TXT`. Item ids are `BASE_ID + 1000 + save index`.
+  - `STUFF/GAME.TXT` supercounter 0 has one pickup in each of the 25 non-vehicle levels. Hush unlocks
+    with `supercounter_complete 0`, so it's taken to be the Citizens in Peril.
+  - Suits are not character files: they live inside `BATMAN.TXT` and `ROBIN.TXT` as animations and layers.
+  - `LEGOBatman.exe` has a 71-record Extras table of 16-byte records (name pointer, state pointer, flags,
+    extra) starting at VA `0x936F10`, file offset `0x536F10`. It also holds TCS leftovers. Red Brick
+    Extras are records 13-70, and each one's index is its Extras purchase location id offset. The English
+    names were paired with ids by meaning; six pairs are unsure (see `EXTRA_NAMES` in the script).
+- **Unverified assumptions that logic plays safe on:**
+  - Arkham Asylum's lever needs a complete chapter (text 380), so villain levels and all shop purchases
+    wait for one complete hero chapter.
+  - The client may hide Story completion until Free Play is unlocked (the TCS trick).
+  - Bonus-level unlock conditions are unknown, so logic needs everything.
+  - In Free Play, suits are only available once their item arrives.
+  - Whether the shop sells villain entries only in Arkham is also unknown.
+- **Not done:**
+  - The client: memory research needs the owner playing.
+  - Randomized Extras as items.
+  - The Extras that aren't Red Brick Extras (Disguise, Beep Beep, Ice Rink...), probably cheat-code only.
+  - Two suit upgrades with no Red Brick (Heat Aura, More Batarang Damage).
 
 ## Goal
 

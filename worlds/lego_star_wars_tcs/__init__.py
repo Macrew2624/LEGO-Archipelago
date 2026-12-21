@@ -302,12 +302,16 @@ class TCSWorld(World):
         return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in excluded}
 
     def create_items(self) -> None:
-        """Start at Episode I Chapter 1; shuffle all other level and mode unlocks."""
-        starting_unlock = f"Chapter Unlock: {chapter_label(STARTING_CHAPTER_INDEX)}"
-        self.multiworld.push_precollected(self.create_item(starting_unlock))
-        item_names = [name for name in STORY_UNLOCK_ITEM_TABLE if name != starting_unlock]
+        """Start at Episode I Chapter 1, or with every chapter and mode open; shuffle the other unlocks."""
+        level_unlocks = [*STORY_UNLOCK_ITEM_TABLE]
         if not self.options.bundle_mode_unlocks:
-            item_names += [*FREE_PLAY_UNLOCK_ITEM_TABLE, *CHALLENGE_UNLOCK_ITEM_TABLE]
+            level_unlocks += [*FREE_PLAY_UNLOCK_ITEM_TABLE, *CHALLENGE_UNLOCK_ITEM_TABLE]
+        starting = level_unlocks if self.options.open_levels else \
+            [f"Chapter Unlock: {chapter_label(STARTING_CHAPTER_INDEX)}"]
+        # Starting items reach the client like any received item, so it needs no special handling.
+        for name in starting:
+            self.multiworld.push_precollected(self.create_item(name))
+        item_names = [name for name in level_unlocks if name not in starting]
         item_names += [*CHARACTER_UNLOCK_ITEM_TABLE, *VEHICLE_UNLOCK_ITEM_TABLE]
         if self.options.randomize_extras:
             item_names += EXTRA_ITEM_TABLE
@@ -459,10 +463,11 @@ class TCSWorld(World):
                 "characters_shop_percentage": self.options.characters_shop_percentage.value,
                 "extras_shop_percentage": self.options.extras_shop_percentage.value,
                 "bundle_mode_unlocks": bool(self.options.bundle_mode_unlocks),
+                "open_levels": bool(self.options.open_levels),
                 "bonus_levels": bool(self.options.bonus_levels),
                 "episode_bonuses": bool(self.options.episode_bonuses),
                 "randomize_extras": bool(self.options.randomize_extras),
-                "total_checks": len(self.enabled_location_table()), "logic_version": 21}
+                "total_checks": len(self.enabled_location_table()), "logic_version": 22}
 
     def set_completion_condition(self) -> None:
         player = self.player
