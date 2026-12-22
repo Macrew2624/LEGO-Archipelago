@@ -1,0 +1,210 @@
+"""The LEGO games that probe.py and poke.py know, and how to read their processes. Not a command by itself.
+
+To add a game, add a GameProfile. A process name and save folder are enough for "probe.py snap" and "diff";
+"block" and poke.py also need a SaveBlock, which says where the game keeps its live copy of the save file.
+"""
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes as wt
+import hashlib
+import importlib.util
+import os
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOCAL = Path(os.environ["LOCALAPPDATA"])
+ROAMING = Path(os.environ["APPDATA"])
+
+
+@dataclass(frozen=True)
+class SaveBlock:
+    """The live copy of the save file's data. Offsets are save-file offsets; RVAs are relative to the exe."""
+    size: int                   # size of the save file
+    studs: int                  # the stud counter (4 bytes)
+    characters: int             # one byte per CHARS.TXT save index; 3 = unlocked
+    exe_sha256: str             # the build these addresses belong to; poke.py refuses any other
+    start: int = 0x2030         # the first offset the live copy holds
+    base_rva: int | None = None           # where save offset 0 would be, when that never moves
+    studs_pointer_rva: int | None = None  # or a pointer to the stud counter, when it does
+
+
+@dataclass(frozen=True)
+class GameProfile:
+    key: str
+    title: str
+    process: str
+    save_dir: Path
+    block: SaveBlock | None = None
+    character_indices: Callable[[], list[int]] | None = None  # save indices of every character and vehicle
+
+
+def load_world_module(world: str, name: str):
+    """Loads a world's data module without running the world's Archipelago-only __init__."""
+    spec = importlib.util.spec_from_file_location(name, ROOT / "worlds" / world / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def batman_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_batman", "character_data").CHARACTERS]
+
+
+def tcs_characters() -> list[int]:
+    return [*load_world_module("lego_star_wars_tcs", "character_data").CHARACTER_SAVE_INDICES.values(),
+            *load_world_module("lego_star_wars_tcs", "vehicle_data").VEHICLE_SAVE_INDICES.values()]
+
+
+GAMES = {game.key: game for game in (
+    GameProfile(
+        "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
+        LOCAL / "Warner Bros. Interactive Entertainment" / "LEGO Batman" / "Saved Games",
+        SaveBlock(size=0x9E48, studs=0x9BF8, characters=0x9CEC, studs_pointer_rva=0x6B08B0,
+                  exe_sha256="F9EF801CC39DF83CAC5F9C8F35B6724CD0587F8DF6754A9601BE7C35AA960716"),
+        batman_characters),
+    # Found by lining up two save files with the TCS client's addresses (GameStateProbe.cs): the area records,
+    # stud counter, shop purchases and characters all sit at the same distance.
+    GameProfile(
+        "tcs", "LEGO Star Wars: The Complete Saga", "LEGOStarWarsSaga.exe",
+        LOCAL / "LucasArts" / "LEGO Star Wars - The Complete Saga" / "SavedGames",
+        SaveBlock(size=0x9E7C, studs=0x9C3C, characters=0x9D20, base_rva=0x4648A0,
+                  exe_sha256="085688E73561C61F4619FCF1F3006C56425CA365E80EA5FC0175BAB334CEC671"),
+        tcs_characters),
+    # No world or client yet: snapshots and comparisons only.
+    GameProfile("indy", "LEGO Indiana Jones: The Original Adventures", "LEGOIndy.exe",
+                LOCAL / "LucasArts" / "LEGOIndianaJones" / "SavedGames"),
+    GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
+                ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
+)}
+
+
+def pick_game(argv: list[str], usage: str) -> tuple[GameProfile, list[str]]:
+    """Splits the game's key off the arguments."""
+    if not argv or argv[0] not in GAMES:
+        games = "\n".join(f"    {game.key:8}{game.title}{'' if game.block else ' (snap and diff only)'}"
+                          for game in GAMES.values())
+        sys.exit(f"{usage}\nGames:\n{games}")
+    return GAMES[argv[0]], argv[1:]
+
+
+def require_block(game: GameProfile) -> SaveBlock:
+    if not game.block:
+        sys.exit(f"{game.title}: its live save data has not been located, so only snap, diff and list work.")
+    return game.block
+
+
+PROCESS_QUERY_INFORMATION = 0x0400
+PROCESS_VM_OPERATION = 0x0008
+PROCESS_VM_READ = 0x0010
+PROCESS_VM_WRITE = 0x0020
+TH32CS_SNAPPROCESS = 0x2
+TH32CS_SNAPMODULE = 0x8 | 0x10  # MODULE | MODULE32 (the games are 32-bit)
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", wt.LONG), ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260)]
+
+
+class MODULEENTRY32W(ctypes.Structure):
+    _fields_ = [("dwSize", wt.DWORD), ("th32ModuleID", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                ("GlblcntUsage", wt.DWORD), ("ProccntUsage", wt.DWORD), ("modBaseAddr", ctypes.c_void_p),
+                ("modBaseSize", wt.DWORD), ("hModule", wt.HMODULE), ("szModule", wt.WCHAR * 256),
+                ("szExePath", wt.WCHAR * 260)]
+
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.OpenProcess.restype = wt.HANDLE
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
+kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+for _name in ("Process32FirstW", "Process32NextW"):
+    getattr(kernel32, _name).argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+for _name in ("Module32FirstW", "Module32NextW"):
+    getattr(kernel32, _name).argtypes = [wt.HANDLE, ctypes.POINTER(MODULEENTRY32W)]
+for _name in ("ReadProcessMemory", "WriteProcessMemory"):
+    getattr(kernel32, _name).argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                         ctypes.POINTER(ctypes.c_size_t)]
+
+
+def _find_entry(flags: int, pid: int, entry, first, following, field: str, name: str):
+    snapshot = kernel32.CreateToolhelp32Snapshot(flags, pid)
+    entry.dwSize = ctypes.sizeof(entry)
+    try:
+        ok = first(snapshot, ctypes.byref(entry))
+        while ok:
+            if getattr(entry, field).lower() == name.lower():
+                return entry
+            ok = following(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return None
+
+
+def find_process(game: GameProfile) -> int | None:
+    entry = _find_entry(TH32CS_SNAPPROCESS, 0, PROCESSENTRY32W(), kernel32.Process32FirstW,
+                        kernel32.Process32NextW, "szExeFile", game.process)
+    return entry.th32ProcessID if entry else None
+
+
+class GameProcess:
+    """An open handle to the running game. Use it as a context manager."""
+
+    def __init__(self, game: GameProfile, write: bool = False):
+        self.game = game
+        pid = find_process(game)
+        if not pid:
+            sys.exit(f"{game.process} is not running.")
+        self.pid = pid
+        module = _find_entry(TH32CS_SNAPMODULE, pid, MODULEENTRY32W(), kernel32.Module32FirstW,
+                             kernel32.Module32NextW, "szModule", game.process)
+        if not module:
+            sys.exit(f"Could not find {game.process} in its own process; try again once it has started.")
+        self.exe_base, self.exe_size, self.exe_path = module.modBaseAddr, module.modBaseSize, module.szExePath
+        access = PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        if write:
+            access |= PROCESS_VM_OPERATION | PROCESS_VM_WRITE
+        self.handle = kernel32.OpenProcess(access, False, pid)
+        if not self.handle:
+            sys.exit(f"OpenProcess failed ({ctypes.get_last_error()}); run as the same user as the game.")
+
+    def __enter__(self) -> GameProcess:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        kernel32.CloseHandle(self.handle)
+
+    def read(self, address: int, size: int) -> bytes:
+        buffer, done = ctypes.create_string_buffer(size), ctypes.c_size_t()
+        if not kernel32.ReadProcessMemory(self.handle, address, buffer, size, ctypes.byref(done)) or done.value != size:
+            raise OSError(f"Could not read {size} bytes at 0x{address:08X}.")
+        return buffer.raw
+
+    def write(self, address: int, data: bytes) -> None:
+        done = ctypes.c_size_t()
+        if not kernel32.WriteProcessMemory(self.handle, address, data, len(data), ctypes.byref(done)) \
+                or done.value != len(data):
+            raise OSError(f"Could not write {len(data)} bytes at 0x{address:08X}.")
+
+    def is_known_build(self) -> bool:
+        return hashlib.sha256(Path(self.exe_path).read_bytes()).hexdigest().upper() == require_block(self.game).exe_sha256
+
+    def block_address(self) -> int:
+        """The memory address of save offset 0."""
+        block = require_block(self.game)
+        if block.base_rva is not None:
+            return self.exe_base + block.base_rva
+        studs = int.from_bytes(self.read(self.exe_base + block.studs_pointer_rva, 4), "little")
+        if studs < 0x10000:
+            sys.exit("The game has not set up its save data yet; load a save first.")
+        return studs - block.studs
+
+    def read_block(self) -> bytes:
+        """The live save data, laid out like the save file. The bytes before block.start are zeros."""
+        block = require_block(self.game)
+        return bytes(block.start) + self.read(self.block_address() + block.start, block.size - block.start)

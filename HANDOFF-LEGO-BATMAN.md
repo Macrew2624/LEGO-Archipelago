@@ -92,13 +92,12 @@ the rest were tested on a fake save block.
 | `python tools/generate_batman_client_data.py` | Regenerates the client's `GameData.cs`. Run it after any change to names or data. |
 | `python tools/build_apworld.py --world lego_batman --install C:/ProgramData/Archipelago/custom_worlds` | Builds and installs the world. |
 | `dotnet build -c Release` in `client/LegoBatman` | Builds into the Reloaded-II Mods folder. Close the game first. |
-| `python tools/batman_probe.py block NAME`, then `diff A B` | Snapshots and compares the live save data. Read-only. |
-| `python tools/batman_poke.py set OFFSET VALUE` | Writes one byte of the live save data. The client puts back the bytes it controls within 250 ms. |
+| `python tools/probe.py batman block NAME`, then `diff A B` | Snapshots and compares the live save data. Read-only. |
+| `python tools/poke.py batman set OFFSET VALUE` | Writes one byte of the live save data. The client puts back the bytes it controls within 250 ms. |
 
 ### Git
 
-The Batman client, suit unlock checks and relaxed villain level rule were committed on 2026-12-22, on the branch
-`lego-batman-client` (from `main`). Not pushed.
+The Batman client, suit unlock checks and relaxed villain level rule are on `main` (`52f5aa1`, 2026-12-22).
 
 ## Status after session 2 (2026-12-21)
 
@@ -230,7 +229,7 @@ Ground rules the owner set:
   - a reconnect with no repeated items and no reset.
 - Save file: `%LOCALAPPDATA%/Warner Bros. Interactive Entertainment/LEGO Batman/Saved Games/SaveGame<N>.LEGO
   Batman_SavedGame`. 40,520 bytes, "HMGR" header, then UTF-16 strings (publisher, .DAT names, key bindings).
-- `tools/batman_probe.py snap NAME` copies the save files and dumps the game's writable memory, read-only.
+- `tools/probe.py batman snap NAME` (then named `batman_probe.py`) copies the save files and dumps the game's writable memory, read-only.
   `diff A B [C...]` lists the bytes that changed at every step. Snapshots go to `build-output/batman-probe`.
   `block NAME` reads only the live save data.
 
