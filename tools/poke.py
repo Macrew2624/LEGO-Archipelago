@@ -13,8 +13,6 @@ import sys
 
 from lego_games import GameProcess, GameProfile, pick_game, require_block
 
-UNLOCKED = 3
-
 
 def open_for_writing(game: GameProfile) -> GameProcess:
     process = GameProcess(game, write=True)
@@ -40,7 +38,7 @@ def unlock_characters(game: GameProfile) -> None:
     with open_for_writing(game) as process:
         table = process.block_address() + block.characters
         for index in indices:
-            process.write(table + index, bytes([UNLOCKED]))
+            process.write(table + index, bytes([block.unlocked]))
     print(f"Unlocked {len(indices)} characters and vehicles.")
 
 

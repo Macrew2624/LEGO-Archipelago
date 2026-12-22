@@ -25,11 +25,12 @@ class SaveBlock:
     """The live copy of the save file's data. Offsets are save-file offsets; RVAs are relative to the exe."""
     size: int                   # size of the save file
     studs: int                  # the stud counter (4 bytes)
-    characters: int             # one byte per CHARS.TXT save index; 3 = unlocked
+    characters: int             # one byte per CHARS.TXT save index
     exe_sha256: str             # the build these addresses belong to; poke.py refuses any other
     start: int = 0x2030         # the first offset the live copy holds
     base_rva: int | None = None           # where save offset 0 would be, when that never moves
     studs_pointer_rva: int | None = None  # or a pointer to the stud counter, when it does
+    unlocked: int = 3           # the value of an unlocked character's byte
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,10 @@ def indy_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_indiana_jones", "character_data").CHARACTERS]
 
 
+def hp_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_harry_potter", "character_data").CHARACTERS]
+
+
 GAMES = {game.key: game for game in (
     GameProfile(
         "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
@@ -86,6 +91,14 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0x9FB0, studs=0x9D60, characters=0x9E4C, base_rva=0x5A3660,
                   exe_sha256="C12F7348EC63AED61F56EB15D825F15B8340500668FA8C8DCF06C2F332E5E5FD"),
         indy_characters),
+    # Found by reading the running game's code. The block moves between launches. Its size is the game's own; no save
+    # file has been seen yet, so whether the file has the same layout is not known.
+    GameProfile(
+        "hp", "LEGO Harry Potter: Years 1-4", "LEGOHarryPotter.exe",
+        ROAMING / "WB Games" / "LEGO\u00ae Harry Potter\u2122" / "SavedGames",
+        SaveBlock(size=0x5E130, studs=0x1A78, characters=0x6B14, studs_pointer_rva=0xB7181C, start=0, unlocked=1,
+                  exe_sha256="6EE3DC4C3062972545F9FF4C3F6707E5D493A42E8E15FAF1452ABBE509854B00"),
+        hp_characters),
     # Live save data not located yet: snapshots and comparisons only.
     GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
                 ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
