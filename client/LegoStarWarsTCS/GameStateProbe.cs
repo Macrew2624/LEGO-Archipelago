@@ -18,6 +18,25 @@ internal static class GameStateProbe
     private const int GameState = 0x00925394;
     private const int SaveStudCount = 0x0086E4DC;
     private const int UnlockedCharacters = 0x0086E5C0;
+    // Super Story records: best time (float), best studs, then a byte the game sets on completion.
+    private const int SuperStoryCompleteAddress = 0x0086E45C;
+    private const int SuperStoryStride = 12;
+    private const int SuperStoryCount = 6;
+    private const long FirstSuperStoryLocationId = 1_234_576_100;
+    // One byte per Bounty Hunter mission, in LEVELS/MISSIONS.TXT order; the best times come before them.
+    private const int BountyMissionCompleteAddress = 0x0086E5AC;
+    private const int BountyMissionCount = 20;
+    private const long FirstBountyMissionLocationId = 1_234_576_200;
+    private const int GoldBrickPurchaseFlags = 0x0086E4C0;
+    private const int GoldBrickPurchaseFlagBytes = 2;
+    private const int GoldBrickPurchaseCount = 14;
+    private const long FirstGoldBrickPurchaseLocationId = 1_234_576_300;
+    // Hints shop purchase bits. The first five Hints are free and never get a bit, so they are not checks.
+    private const int HintPurchaseFlags = 0x0086E49C;
+    private const int HintPurchaseFlagBytes = 2;
+    private const int FirstPaidHintSlot = 5;
+    private const int HintSlotCount = 14;
+    private const long FirstHintPurchaseLocationId = 1_234_576_000;
     private const int CharacterShopPurchaseFlags = 0x0086E4A8;
     private const int CharacterShopPurchaseFlagBytes = 12;
     private const int ExtraShopPurchaseFlags = 0x0086E4B8;
@@ -188,6 +207,14 @@ internal static class GameStateProbe
             WriteByte(CharacterShopPurchaseFlags + index, 0);
         for (var index = 0; index < ExtraShopPurchaseFlagBytes; index++)
             WriteByte(ExtraShopPurchaseFlags + index, 0);
+        for (var index = 0; index < HintPurchaseFlagBytes; index++)
+            WriteByte(HintPurchaseFlags + index, 0);
+        for (var index = 0; index < GoldBrickPurchaseFlagBytes; index++)
+            WriteByte(GoldBrickPurchaseFlags + index, 0);
+        for (var index = 0; index < SuperStoryCount; index++)
+            WriteByte(SuperStoryCompleteAddress + index * SuperStoryStride, 0);
+        for (var index = 0; index < BountyMissionCount; index++)
+            WriteByte(BountyMissionCompleteAddress + index, 0);
 
         Interlocked.Increment(ref _seedResetEpoch);
     }
@@ -300,6 +327,8 @@ internal static class GameStateProbe
                     savedStoryScanTicks = 0;
                     await ReportShopPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
                     await ReportExtraShopPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
+                    await ReportHintPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
+                    await ReportGoldBrickPurchaseChecksAsync(logger, reportLocationCheckAsync, reportedShopPurchases);
                     foreach (var (area, chapter) in ChapterAreas)
                     {
                         if (ReadByte(chapter.SaveDataAddress + 1) != 0 && completedStoryChapters.Add(chapter.ChapterIndex))
@@ -458,6 +487,38 @@ internal static class GameStateProbe
         }
     }
 
+    private static async Task ReportHintPurchaseChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        HashSet<int> reportedPurchases)
+    {
+        var flags = Read(HintPurchaseFlags, HintPurchaseFlagBytes);
+        for (var slot = FirstPaidHintSlot; slot < HintSlotCount; slot++)
+        {
+            if ((flags[slot / 8] & (1 << (slot % 8))) == 0 || !reportedPurchases.Add(2000 + slot)) continue;
+
+            var locationId = FirstHintPurchaseLocationId + slot;
+            logger.WriteLine($"Detected Hints shop purchase slot {slot}; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+    }
+
+    private static async Task ReportGoldBrickPurchaseChecksAsync(
+        ILogger logger,
+        Func<long, Task> reportLocationCheckAsync,
+        HashSet<int> reportedPurchases)
+    {
+        var flags = Read(GoldBrickPurchaseFlags, GoldBrickPurchaseFlagBytes);
+        for (var slot = 0; slot < GoldBrickPurchaseCount; slot++)
+        {
+            if ((flags[slot / 8] & (1 << (slot % 8))) == 0 || !reportedPurchases.Add(3000 + slot)) continue;
+
+            var locationId = FirstGoldBrickPurchaseLocationId + slot;
+            logger.WriteLine($"Detected Gold Brick shop purchase slot {slot}; reporting location {locationId}.");
+            await reportLocationCheckAsync(locationId);
+        }
+    }
+
     private static async Task ReportExtraShopPurchaseChecksAsync(
         ILogger logger,
         Func<long, Task> reportLocationCheckAsync,
@@ -525,6 +586,17 @@ internal static class GameStateProbe
         {
             if (ReadByte(AreaSaveDataAddress(EpisodeBonusAreaIds[index]) + 1) != 0)
                 await reportLocationCheckAsync(FirstEpisodeBonusLocationId + index);
+        }
+
+        for (var index = 0; index < SuperStoryCount; index++)
+        {
+            if (ReadByte(SuperStoryCompleteAddress + index * SuperStoryStride) != 0)
+                await reportLocationCheckAsync(FirstSuperStoryLocationId + index);
+        }
+        for (var index = 0; index < BountyMissionCount; index++)
+        {
+            if (ReadByte(BountyMissionCompleteAddress + index) != 0)
+                await reportLocationCheckAsync(FirstBountyMissionLocationId + index);
         }
 
         var allMinikitsComplete = ChapterAreas.Values.All(chapter =>

@@ -71,6 +71,30 @@ class EpisodeBonuses(Toggle):
     display_name = "Episode Bonuses"
 
 
+class HintPurchases(DefaultOnToggle):
+    """Add a check for buying each of the 9 Hints the Cantina shop sells (Hints 6 to 14; the first five are
+    free from the start)."""
+    display_name = "Hint Purchases"
+
+
+class SuperStories(DefaultOnToggle):
+    """Add a check for completing each episode's Super Story (6 checks). Logic expects all six of the
+    episode's chapters with Free Play and Challenge unlocked, plus a character for every ability."""
+    display_name = "Super Stories"
+
+
+class BountyMissions(DefaultOnToggle):
+    """Add a check for each of the 20 Bounty Hunter missions. The mission room opens once you have received
+    all six bounty hunters: Boba Fett, Greedo, IG-88, 4-LOM, Bossk and Dengar."""
+    display_name = "Bounty Hunter Missions"
+
+
+class GoldBrickPurchases(DefaultOnToggle):
+    """Add a check for buying each of the 14 Gold Bricks in the Cantina shop. They cost 10,000 to 75,000
+    studs each, 595,000 in total."""
+    display_name = "Gold Brick Purchases"
+
+
 class RandomizeExtras(Toggle):
     """Shuffle the 44 Extras (Score multipliers, Super Gonk, Stud Magnet...) into the item pool. Buying
     one in the Extras shop is still a check, but the Extra itself only works once its item arrives."""
@@ -89,3 +113,7 @@ class TCSOptions(PerGameCommonOptions):
     bonus_levels: BonusLevels
     episode_bonuses: EpisodeBonuses
     randomize_extras: RandomizeExtras
+    hint_purchases: HintPurchases
+    super_stories: SuperStories
+    bounty_missions: BountyMissions
+    gold_brick_purchases: GoldBrickPurchases

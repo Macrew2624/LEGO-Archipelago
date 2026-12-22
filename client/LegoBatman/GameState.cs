@@ -30,11 +30,13 @@ internal static class GameState
     private const int LevelRecords = 0x97F4;
     private const int LevelRecordSize = 12;
     private const int ShopBoughtBits = 0x9BB0;
-    private const int ExtraBoughtBits = 0x9BD0;
+    // Two lists: villain levels' Extras here, hero levels' at 0x9BD0 (LevelInfo.ExtraBit counts from here for both).
+    private const int ExtraBoughtBits = 0x9BC0;
     private const int SuitBits = 0x9BDC;
     private const int Studs = 0x9BF8;
     private const int CharacterStates = 0x9CEC;
     private const int CitizenBits = 0x9E38;
+    private const int AllCitizensRescued = 0x9E3C;
     private const int SaveEnd = 0x9E48;
     private const byte CharacterUnlocked = 3;
 
@@ -133,9 +135,10 @@ internal static class GameState
             if (At(record + RedBrick) != 0) await Report(level.RedBrick);
             for (var minikit = 0; minikit < Math.Min((int)At(record + Minikits), 10); minikit++)
                 await Report(level.FirstMinikit + minikit);
-            // Assumed: citizen and Extra bought bits count story levels in order (Hero 1-2 is bit 1 in both).
-            if (Bit(CitizenBits, index)) await Report(level.Citizen);
-            if (Bit(ExtraBoughtBits, index)) await Report(level.ExtraPurchase);
+            // Once all 25 are rescued the game reads only the flag after the bits.
+            if (level.CitizenBit >= 0 && (Bit(CitizenBits, level.CitizenBit) || (At(AllCitizensRescued) & 1) != 0))
+                await Report(level.Citizen);
+            if (Bit(ExtraBoughtBits, level.ExtraBit)) await Report(level.ExtraPurchase);
         }
         for (var bit = 0; bit < GameData.ShopLocationsByBit.Length; bit++)
             if (Bit(ShopBoughtBits, bit)) await Report(GameData.ShopLocationsByBit[bit]);

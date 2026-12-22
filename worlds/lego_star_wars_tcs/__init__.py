@@ -186,6 +186,32 @@ EXTRA_SHOP_PURCHASE_LOCATION_TABLE = {
     f"Purchase {name}" + (f" ({chapter})" if chapter else ""): BASE_ID + 5_000 + slot
     for name, slot, chapter in EXTRA_SHOP_PURCHASES
 }
+# The Cantina shop's Hints, numbered by shop position. The game prices the first five at 0 and shows them as
+# already owned without ever setting their purchase bits, so only Hints 6 to 14 can be checks.
+FIRST_PAID_HINT_SLOT = 5
+HINT_COUNT = 14
+HINT_LOCATION_TABLE = {
+    f"Purchase Hint {slot + 1}": BASE_ID + 9_000 + slot for slot in range(FIRST_PAID_HINT_SLOT, HINT_COUNT)}
+SUPER_STORY_LOCATION_TABLE = {
+    f"{episode} - Super Story Completion": BASE_ID + 9_100 + index for index, episode in enumerate(CHAPTERS)}
+# Bounty Hunter missions in LEVELS/MISSIONS.TXT order, which is also the order of their completion bytes.
+BOUNTY_MISSIONS = (
+    "Qui-Gon Jinn", "Queen Amidala", "Jar Jar Binks", "Mace Windu", "Kit Fisto", "Luminara", "Ki-Adi Mundi",
+    "Rebel Trooper", "Shaak Ti", "Commander Cody", "R2-D2", "Obi-Wan Kenobi", "Chewbacca", "Princess Leia",
+    "Admiral Ackbar", "Yoda", "C-3PO", "Lando Calrissian", "Luke Skywalker", "Han Solo",
+)
+BOUNTY_MISSION_LOCATION_TABLE = {
+    f"Bounty Hunter Mission {index + 1} - {target}": BASE_ID + 9_200 + index
+    for index, target in enumerate(BOUNTY_MISSIONS)
+}
+# The game opens the mission room only when every member of the missions' party is unlocked.
+BOUNTY_HUNTER_PARTY = tuple(
+    f"Character: {character_name(character_id)}"
+    for character_id in ("bobafett", "greedo", "ig88", "4lom", "bossk", "dengar"))
+assert all(name in CHARACTER_UNLOCK_ITEM_TABLE for name in BOUNTY_HUNTER_PARTY)
+GOLD_BRICK_PURCHASE_COUNT = 14
+GOLD_BRICK_PURCHASE_LOCATION_TABLE = {
+    f"Purchase Gold Brick {slot + 1}": BASE_ID + 9_300 + slot for slot in range(GOLD_BRICK_PURCHASE_COUNT)}
 LEVEL_COMPLETION_UNLOCK_LOCATION_TABLE = {
     f"Level Completion - Unlock {vehicle_name(item_id) if item_id in VEHICLE_SAVE_INDICES else character_name(item_id)}":
         BASE_ID + 6_000 + location_index
@@ -218,7 +244,8 @@ ALL_LOCATION_TABLE = {
     **STORY_LOCATION_TABLE, **LOCATION_TABLE, **CHALLENGE_LOCATION_TABLE,
     **SHOP_PURCHASE_LOCATION_TABLE, **EXTRA_SHOP_PURCHASE_LOCATION_TABLE,
     **LEVEL_COMPLETION_UNLOCK_LOCATION_TABLE, **SPECIAL_UNLOCK_LOCATION_TABLE,
-    **BONUS_LEVEL_LOCATION_TABLE, **EPISODE_BONUS_LOCATION_TABLE,
+    **BONUS_LEVEL_LOCATION_TABLE, **EPISODE_BONUS_LOCATION_TABLE, **HINT_LOCATION_TABLE,
+    **SUPER_STORY_LOCATION_TABLE, **BOUNTY_MISSION_LOCATION_TABLE, **GOLD_BRICK_PURCHASE_LOCATION_TABLE,
 }
 # Extras as items: the item id is the Extra's shop slot, which is also its bit in the game's
 # unlocked-Extras array.
@@ -299,6 +326,15 @@ class TCSWorld(World):
             excluded |= BONUS_LEVEL_LOCATION_TABLE
         if not self.options.episode_bonuses:
             excluded |= EPISODE_BONUS_LOCATION_TABLE
+        if not self.options.hint_purchases:
+            # Hints and bought Gold Bricks cost only studs, so they have no access rule.
+            excluded |= HINT_LOCATION_TABLE
+        if not self.options.gold_brick_purchases:
+            excluded |= GOLD_BRICK_PURCHASE_LOCATION_TABLE
+        if not self.options.super_stories:
+            excluded |= SUPER_STORY_LOCATION_TABLE
+        if not self.options.bounty_missions:
+            excluded |= BOUNTY_MISSION_LOCATION_TABLE
         return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in excluded}
 
     def create_items(self) -> None:
@@ -375,9 +411,26 @@ class TCSWorld(World):
                     lambda state, c=chapters: all(self.has_counted_story_completion(state, i) for i in c) \
                     and any(self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i]) for i in c)
 
+    def set_super_story_and_mission_rules(self) -> None:
+        if self.options.super_stories:
+            # The door opens once all six of the episode's chapters are complete. Super Story then replays
+            # them, and the client blocks a chapter whose Free Play or Challenge mode is still locked if the
+            # hub's mode choice is left on it, so logic waits for both modes of all six.
+            for episode_index, episode in enumerate(CHAPTERS):
+                chapters = range(episode_index * 6, episode_index * 6 + 6)
+                self.get_location(f"{episode} - Super Story Completion").access_rule = \
+                    lambda state, c=chapters: all(
+                        self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i])
+                        and self.can_play_mode(state, i, CHALLENGE_UNLOCK_NAMES[i]) for i in c)
+        if self.options.bounty_missions:
+            for name in BOUNTY_MISSION_LOCATION_TABLE:
+                self.get_location(name).access_rule = \
+                    lambda state: state.has_all(BOUNTY_HUNTER_PARTY, self.player)
+
     def set_rules(self) -> None:
         player = self.player
         self.set_bonus_rules()
+        self.set_super_story_and_mission_rules()
         for index, chapter_unlock in enumerate(CHAPTER_UNLOCK_NAMES):
             self.get_location(f"{chapter_label(index)} - Story Completion").access_rule = \
                 lambda state, item=chapter_unlock: state.has(item, player)
@@ -467,7 +520,11 @@ class TCSWorld(World):
                 "bonus_levels": bool(self.options.bonus_levels),
                 "episode_bonuses": bool(self.options.episode_bonuses),
                 "randomize_extras": bool(self.options.randomize_extras),
-                "total_checks": len(self.enabled_location_table()), "logic_version": 22}
+                "hint_purchases": bool(self.options.hint_purchases),
+                "super_stories": bool(self.options.super_stories),
+                "bounty_missions": bool(self.options.bounty_missions),
+                "gold_brick_purchases": bool(self.options.gold_brick_purchases),
+                "total_checks": len(self.enabled_location_table()), "logic_version": 24}
 
     def set_completion_condition(self) -> None:
         player = self.player
@@ -480,12 +537,14 @@ class TCSWorld(World):
         if goal == Goal.option_percentages:
             self.set_percentage_completion_condition()
             return
-        # Every check. Every access rule needs only chapter and mode unlocks plus ability providers, so
-        # holding all of them reaches every location. Checking the items directly avoids hundreds of
+        # Every check. Every access rule needs only chapter and mode unlocks, ability providers and (for
+        # bounty missions) the six bounty hunters, so holding all of them reaches every location. Checking the items directly avoids hundreds of
         # reachability checks on each sweep.
         required = CHAPTER_UNLOCK_NAMES
         if not self.options.bundle_mode_unlocks:
             required = (*required, *FREE_PLAY_UNLOCK_NAMES, *CHALLENGE_UNLOCK_NAMES)
+        if self.options.bounty_missions:
+            required = (*required, *BOUNTY_HUNTER_PARTY)
         self.multiworld.completion_condition[player] = lambda state: state.has_all(required, player) and all(
             state.has_any(providers, player) for providers in ALL_ABILITY_PROVIDERS)
 

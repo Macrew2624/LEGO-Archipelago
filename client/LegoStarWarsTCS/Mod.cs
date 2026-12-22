@@ -30,6 +30,14 @@ public class Mod : ModBase // <= Do not Remove.
         { "Pod Race (Original)", "Gunship Cavalry (Original)", "A New Hope", "New Town", "LEGO City" };
     private const long FirstEpisodeBonusLocationId = 1_234_575_100;
     private const int EpisodeBonusLocationCount = 12;
+    private const long FirstHintPurchaseLocationId = 1_234_576_000;
+    private const int HintPurchaseLocationCount = 14;
+    private const long FirstSuperStoryLocationId = 1_234_576_100;
+    private const int SuperStoryLocationCount = 6;
+    private const long FirstBountyMissionLocationId = 1_234_576_200;
+    private const int BountyMissionLocationCount = 20;
+    private const long FirstGoldBrickPurchaseLocationId = 1_234_576_300;
+    private const int GoldBrickPurchaseLocationCount = 14;
     private const int CharacterUnlockItemCount = 124;
     private const long FirstVehicleUnlockItemId = 1_234_567_400;
     private const int VehicleUnlockItemCount = 21;
@@ -423,6 +431,14 @@ public class Mod : ModBase // <= Do not Remove.
             return "Indiana Jones Trailer";
         if (locationId >= FirstBonusLevelLocationId && locationId < FirstBonusLevelLocationId + BonusLevelLocationCount)
             return $"Bonus Level - {BonusLevelNames[locationId - FirstBonusLevelLocationId]} Completion";
+        if (locationId >= FirstHintPurchaseLocationId && locationId < FirstHintPurchaseLocationId + HintPurchaseLocationCount)
+            return $"Purchase Hint {locationId - FirstHintPurchaseLocationId + 1}";
+        if (locationId >= FirstSuperStoryLocationId && locationId < FirstSuperStoryLocationId + SuperStoryLocationCount)
+            return $"Episode {locationId - FirstSuperStoryLocationId + 1} - Super Story Completion";
+        if (locationId >= FirstBountyMissionLocationId && locationId < FirstBountyMissionLocationId + BountyMissionLocationCount)
+            return $"Bounty Hunter Mission {locationId - FirstBountyMissionLocationId + 1}";
+        if (locationId >= FirstGoldBrickPurchaseLocationId && locationId < FirstGoldBrickPurchaseLocationId + GoldBrickPurchaseLocationCount)
+            return $"Purchase Gold Brick {locationId - FirstGoldBrickPurchaseLocationId + 1}";
         if (locationId >= FirstEpisodeBonusLocationId && locationId < FirstEpisodeBonusLocationId + EpisodeBonusLocationCount)
         {
             var offset = (int)(locationId - FirstEpisodeBonusLocationId);

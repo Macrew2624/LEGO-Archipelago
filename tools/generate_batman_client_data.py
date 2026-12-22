@@ -56,6 +56,19 @@ def main() -> None:
 
     loc = n.ALL_LOCATION_TABLE
     extra_index = {extra_id: table_index for _name, extra_id, table_index, _area in n.RED_BRICK_EXTRAS}
+    # Citizen bits count only the levels with a citizen, in GAME.TXT supercounter order (which is level order).
+    citizen_levels = [index for index, level in enumerate(n.LEVELS) if level[8]]
+    # The game sells Extras from two lists, each numbered in the exe's Extras table order (level order). Hero
+    # levels' Extras fill one, saved 16 bytes after the other. The villain levels' come after five Extras
+    # that need no Red Brick.
+    extra_bits, hero_count, villain_count = [], 0, 0
+    for level in n.LEVELS:
+        if level[0] == "hero":
+            extra_bits.append(16 * 8 + hero_count)
+            hero_count += 1
+        else:
+            extra_bits.append(5 + villain_count)
+            villain_count += 1
     level_rows = []
     for index, label in enumerate(n.LEVEL_LABELS):
         level = n.LEVELS[index]
@@ -63,7 +76,8 @@ def main() -> None:
                            loc[f"{label} - True Hero"], loc[f"{label} - Red Brick"],
                            loc.get(f"{label} - Citizen in Peril", 0),
                            loc[f"Purchase {next(e[0] for e in n.RED_BRICK_EXTRAS if e[1] == level[7])}"],
-                           extra_index[level[7]]))
+                           extra_index[level[7]],
+                           citizen_levels.index(index) if index in citizen_levels else -1, extra_bits[index]))
     # Shop bits follow the order of the sale entries sorted by COLLECTION.TXT index.
     shop_rows = sorted(((entry[7], loc[f"Purchase {entry[2]}"]) for entry in n.SHOP_ENTRIES))
     story_unlock_rows = [
@@ -87,9 +101,10 @@ def main() -> None:
         "/// <summary>An item: its kind and value (stud amount, level index, suit index, or character save index).</summary>",
         "internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);",
         "",
-        "/// <summary>One story level: its AREAS.TXT index and the ids of its checks (0 when it has none).</summary>",
+        "/// <summary>One story level: its AREAS.TXT index, the ids of its checks (0 when it has none), and the save bits",
+        "/// of its citizen (-1 when it has none) and of its Extra's purchase.</summary>",
         "internal readonly record struct LevelInfo(int Area, long Story, long FirstMinikit, long TrueHero, long RedBrick,",
-        "    long Citizen, long ExtraPurchase, int ExtraTableIndex);",
+        "    long Citizen, long ExtraPurchase, int ExtraTableIndex, int CitizenBit, int ExtraBit);",
         "",
         "internal static class GameData",
         "{",
@@ -105,7 +120,7 @@ def main() -> None:
         "",
         "    public static readonly LevelInfo[] Levels =",
         "    {",
-        *[f"        new({a}, {b}L, {c}L, {d}L, {e}L, {f}L, {g}L, {h})," for a, b, c, d, e, f, g, h in level_rows],
+        *[f"        new({a}, {b}L, {c}L, {d}L, {e}L, {f}L, {g}L, {h}, {i}, {j})," for a, b, c, d, e, f, g, h, i, j in level_rows],
         "    };",
         "",
         "    /// <summary>Characters shop location ids, in the order of the game's shop bought bits.</summary>",

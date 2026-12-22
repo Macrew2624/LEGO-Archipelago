@@ -41,17 +41,20 @@ files. The owner reports that both players can swap suits freely inside a level.
 and `LOGIC_VERSION` is now 2: seeds made before this don't have these checks. Hero 1-1's and 1-2's work in game;
 the rest were tested on a fake save block.
 
+### Fixed 2026-12-22: Citizen and Extras purchase numbering
+
+Both were assumed to be numbered by level. The running game's code shows otherwise (see "Save layout"), so from
+Hero 1-4 on citizens would have sent the wrong check or none, and villain Extras would never have been detected.
+The bits are now generated per level (`LevelInfo.CitizenBit`, `ExtraBit`). They match the game's live tables for all
+30 levels, and `ReportChecksAsync` gave the right check for every bit on a fake save block; no citizen rescue or
+Extras purchase has been tried in game with it. Ids and logic are unchanged, so existing seeds stay valid.
+
 ### Next steps
 
 1. Play Hero 1-3. Expect Story, Batmobile and Batcycle checks. True Hero gives the Free Play Unlock for Hero 1-2.
 2. Test each remaining check and item type. `!getitem` or the server console's `/send "Batman Test" <item>` gives items
    without playing for them.
 3. Settle the guesses in `GameState.cs`:
-   - Citizen bits (`0x9E38`) and Extra-bought bits (`0x9BD0`) are assumed to be numbered by level. The
-     evidence is Hero 1-2 being bit 1 in both. A citizen or brick from Hero 1-4 on tells level order from
-     citizen order (1-3 has no citizen).
-     Rescue Hero 1-4's citizen before any later one: if the guess is wrong, nothing is sent there, but later
-     citizens would send another level's check, which can't be taken back.
    - Bonus levels are assumed to use byte +3 of their record.
 4. Test the shop before a hero chapter is complete. Villain levels now need only their Level Unlock (owner's
    decision, after playing Villain 2-3 with only Hero 1-1 and 1-2 finished), but shop purchases still wait for a
@@ -249,8 +252,9 @@ game restart. Copy contents match from offset 0x2030 to the end (0x9E48). Offset
 - `0x9BB0`: Characters shop bought bits. Bit = position of the entry among the 53 shop entries sorted by
   COLLECTION.TXT index (Freeze Girl 19, Riddler Goon 21). Opening the shop sets the bit of every character
   whose unlock byte is 3. So a received character counts as bought; the owner accepted this.
-- `0x9BD0`: Red Brick Extras bought. Bit 1 was set after buying 1-2's Fast Batarangs. Probably the level
-  index, from one sample.
+- `0x9BD0`: hero levels' Red Brick Extras bought, bits 0-14 in level order.
+- `0x9BC0`: the other Extras list. Bits 0-4 are five Extras that need no Red Brick (not checks); bits 5-19 are
+  the villain levels' Red Brick Extras in level order.
 - `0x9BDC` (16 bits): suits.
   - Bit 0 = Batsuit, bits 1–4 = Heat Protection, Glide, Demolition, Sonic.
   - Bit 5 = Robin suit, bits 6–9 = Water, Technology, Magnet, Attract.
@@ -259,7 +263,7 @@ game restart. Copy contents match from offset 0x2030 to the end (0x9E48). Offset
   (the "x/25" display); a re-rescue did not raise it.
 - `0x9CEC + CHARS.TXT save index`: character state, 3 = unlocked. Writing 3 unlocks a character.
 - `0x9E38`: Citizen in Peril rescued bits. Bit 1 = Hero 1-2: clearing it made the citizen appear again.
-  Whether bits count levels or only the 25 citizen levels is still open.
+  Bits count only the 25 citizen levels, in GAME.TXT supercounter order (Hero 1-4 is bit 2). Bit 0 of `0x9E3C` means all rescued.
 - Not found yet: the Arkham lever, bonus level completion, and the shop-open flag.
   - Candidates for the shop-open flag: exe+0x5CCC90, exe+0x5CCCA4, exe+0x5CCD14 and exe+0x59E384, each 0
     when closed and 1 when open.
