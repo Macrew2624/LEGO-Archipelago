@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoCloneWars",
+  "ModName": "LEGO Clone Wars Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "0.1.0",
+  "ModDescription": "Archipelago client mod for LEGO Star Wars III: The Clone Wars",
+  "ModDll": "LegoCloneWars.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoCloneWars.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legoclonewars.exe" ],
+  "ProjectUrl": ""
+}

@@ -30,6 +30,7 @@ class SaveBlock:
     start: int = 0x2030         # the first offset the live copy holds
     base_rva: int | None = None           # where save offset 0 would be, when that never moves
     studs_pointer_rva: int | None = None  # or a pointer to the stud counter, when it does
+    block_pointer_rva: int | None = None  # or a pointer to save offset 0
     unlocked: int = 3           # the value of an unlocked character's byte
 
 
@@ -68,6 +69,10 @@ def hp_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_harry_potter", "character_data").CHARACTERS]
 
 
+def clone_wars_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_clone_wars", "character_data").CHARACTERS]
+
+
 GAMES = {game.key: game for game in (
     GameProfile(
         "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
@@ -99,6 +104,14 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0x5E130, studs=0x1A78, characters=0x6B14, studs_pointer_rva=0xB7181C, start=0, unlocked=1,
                   exe_sha256="6EE3DC4C3062972545F9FF4C3F6707E5D493A42E8E15FAF1452ABBE509854B00"),
         hp_characters),
+    # Found by reading the running game's code. As with "hp", no save file has been seen yet. "characters" are the ones
+    # that can be played; which ones were bought is saved apart from it.
+    GameProfile(
+        "cw", "LEGO Star Wars III: The Clone Wars", "LEGOCloneWars.exe",
+        ROAMING / "LucasArts" / "LEGOStarWarsIII" / "SavedGames",
+        SaveBlock(size=0xB5C0, studs=0x6230, characters=0xB294, block_pointer_rva=0xBBD8BC, start=0, unlocked=1,
+                  exe_sha256="716F836DA4898230464E72E76F5935C738B3BD35177A91020E3B08FE3461A9E0"),
+        clone_wars_characters),
     # Live save data not located yet: snapshots and comparisons only.
     GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
                 ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
@@ -222,6 +235,11 @@ class GameProcess:
         block = require_block(self.game)
         if block.base_rva is not None:
             return self.exe_base + block.base_rva
+        if block.block_pointer_rva is not None:
+            address = int.from_bytes(self.read(self.exe_base + block.block_pointer_rva, 4), "little")
+            if not address:
+                sys.exit("The game has not set up its save data yet.")
+            return address
         studs = int.from_bytes(self.read(self.exe_base + block.studs_pointer_rva, 4), "little")
         if studs < 0x10000:
             sys.exit("The game has not set up its save data yet; load a save first.")
