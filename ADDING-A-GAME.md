@@ -1,0 +1,216 @@
+# Adding a LEGO game
+
+How to add the next game so that it works like the other seven. Last updated 2026-12-22.
+
+- **Copy from Pirates** (`worlds/lego_pirates`, `client/LegoPirates`). It is the simplest. If the new game has
+  something Pirates lacks, look at the game named in the tables below.
+- **Don't copy from The Complete Saga.** It came first and has an older structure.
+- Pirates' client has never run in the game, nor has that of Harry Potter 5-7, which is newer. Their design is the one to
+  follow, but their behaviour is unproven.
+- If a game needs to break a rule here, write the reason under "Design" in its hand-off file.
+
+## Rules that never change
+
+The owner decided the first three.
+
+1. **Whatever counts towards the game's 100% is a check.** Find the game's own completion counter and compare its total
+   with the check list, point by point. Things that don't count can be checks too, but don't have to be. For example,
+   Pirates' story characters don't count, so they are items without a check.
+2. **Extras are items, on by default** (`randomize_extras`). Buying one is always a check.
+3. **The Percentages goal never removes checks.** It only sets how many are needed.
+4. **Buying something sends its check. Receiving it makes it usable.** Neither does the other's job: a bought character stays
+   locked until received, and a received one can still be bought.
+5. **The client never writes to game files, and never does anything that could strand a save.**
+6. **Nothing is called tested in game until it was.** Every hand-off file lists what was not.
+
+## Decisions for each game
+
+| Question | Rule | Example |
+|---|---|---|
+| Can a level be locked safely? | If the story leads from level to level, a Level Unlock only **holds back that level's checks** until it arrives. Lock levels only if they are picked freely from a hub and locking has been tried. | Held back: both Harry Potters, Clone Wars, Pirates. Locked: Batman, Indiana Jones |
+| Free Play Unlock items? | Only in games that lock levels. Those games also get the Bundle Mode Unlocks option. | Batman, Indiana Jones |
+| Which levels start open? | The first chapter, film or year, so that a solo seed can fill. | Pirates: all of film 1 |
+| Which characters are never items? | Only those the game starts with. The client keeps them unlocked. | Jack and Will |
+| Character given by a level? | If it counts towards 100%, add "Level Completion - Unlock X", sent when a level that gives X is complete. | Clone Wars, Batman |
+| Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All six newer games |
+| What if something is hidden behind a Gold Brick total? | Logic asks for everything unless the count is known to be safe. | Pirates' The Ride |
+
+A check must never be lost because its item came first. Detect it from the purchase bit or the level's completion, not from
+the character's unlocked byte, which items also change. If the game has no separate mark, see the
+`CharacterShopPatch` of Harry Potter 5-7.
+
+## Names
+
+Players see these, so keep them the same. Changing one breaks seeds already in progress.
+
+| What | Name |
+|---|---|
+| Items | `Level Unlock: <level>`, `Free Play Unlock: <level>`, `Character: <name>`, `Vehicle: <name>`, `Extra: <name>` |
+| Filler | `Silver Stud` 10, `Gold Stud` 100, `Blue Stud` 1,000, `Purple Stud` 10,000 |
+| Level checks | `<level> - Story Completion`, `<level> - Minikit 1`, `<level> - True <game's own title>` |
+| Purchases | `Purchase <character>`, `Purchase Extra: <name>` (Batman and Indiana Jones lack `Extra: `; leave those as they are) |
+| Other checks | `Level Completion - Unlock <name>`, `Bonus Level - <name> Completion` |
+
+Use the English names shown in the game, not the developers' names from its files.
+
+## Ids
+
+Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_267_000`.** Update this line when you take it.
+
+| Game | `BASE_ID` | | Game | `BASE_ID` |
+|---|---|---|---|---|
+| The Complete Saga | `1_234_567_000` | | Harry Potter 1-4 | `1_234_867_000` |
+| Batman | `1_234_667_000` | | Clone Wars | `1_234_967_000` |
+| Indiana Jones | `1_234_767_000` | | Pirates | `1_235_067_000` |
+| Harry Potter 5-7 | `1_235_167_000` | | | |
+
+Within a block, all six newer games agree on these. The rest is free. Items and locations are numbered separately.
+
+| Items | | Locations | |
+|---|---|---|---|
+| +1 to +4 | Studs | +2,000 | Story Completion |
+| +100 | Level Unlocks | +4,000 | Character purchases |
+| +200 | Free Play Unlocks | +5,000 | Extras purchases |
+| +700 | Extras | | |
+| +1,000 | Characters | | |
+
+Build ids from the game's own numbers, such as the save index, so that adding an entry later doesn't move the others.
+
+## Options
+
+| Option | Key | Default |
+|---|---|---|
+| Goal | `goal`: `all_checks`, `story_levels`, `percentages` | All Checks |
+| Percentages | `<collectible>_percentage`, `true_<title>_percentage`, `characters_shop_percentage`, `extras_shop_percentage` | 100 |
+| Open Levels | `open_levels` | Off |
+| Randomize Extras | `randomize_extras` | On |
+| Bundle Mode Unlocks | `bundle_mode_unlocks`, only with Free Play Unlocks | Off |
+| Bonus Levels | `bonus_levels`, only if there are any | On |
+
+- Give each large set of collectibles its own slider, as Pirates has for compass items.
+- The world sends every option in `fill_slot_data`, plus `logic_version`, `starting_levels`, `level_count` and `total_checks`.
+- Each percentage group needs `ceil(percentage x size / 100)` checks. World and client must count the same way.
+- The client reads a **missing on/off key as off**, even if the option is on by default. Older seeds don't have its items.
+- With Open Levels, the Level Unlocks are starting items, so the client needs no special handling.
+
+## The parts
+
+| Part | Where | Notes |
+|---|---|---|
+| Data extractor | `tools/extract_<game>_data.py` | Writes `worlds/lego_<game>/*_data.py` from the extracted `.DAT` files. Its docstring says where each value comes from. |
+| Names and ids | `worlds/lego_<game>/names.py` | The only source of names and ids. No Archipelago imports. Keep the `assert`s on unique ids and on the numbers quoted in `options.py`. |
+| World | `__init__.py`, `options.py`, `archipelago.json`, `docs/en_<game name>.md` | A character or Level Unlock that a rule reads is progression. Other characters and Extras are useful. Studs are filler. |
+| Client data | `tools/generate_<game>_client_data.py` | Writes `client/Lego<Game>/GameData.cs`. Never edit that file by hand. |
+| Client | `client/Lego<Game>/` | See below. |
+| Live save tools | `tools/lego_games.py` | Add a `GameProfile`, so `probe.py` and `poke.py` work. |
+| Hand-off | `HANDOFF-LEGO-<GAME>.md` | See below. |
+| Project list | `README.md` | Add a row to the table, and the key to the list of tools. |
+
+Raise `LOGIC_VERSION` whenever checks, items or logic change, then run the generator again.
+
+### Client files
+
+| File | What to change |
+|---|---|
+| `ArchipelagoConnection.cs`, `Config.cs` | Only the namespace. They are the same in all six newer clients. If you fix one, fix all six. |
+| `GameExecutableIdentity.cs` | The executable's SHA-256. |
+| `GameSaveResetter.cs` | Where the saves are and what they look like. |
+| `CheckStore.cs` | The progress file's name and the session prefix (`pirates-v1`). Both must be unique. |
+| `SlotOptions.cs`, `Mod.cs` | The game's options, its goal groups and its log lines. |
+| `GameState.cs` | Everything about the game's memory. Most of the work is here. |
+| `ModConfig.json`, `.csproj`, `README.md` | Ids, names and paths. |
+
+### What `GameState.cs` must do
+
+- Do nothing unless the executable is the inspected one **and** a session was prepared in this launch.
+- Do nothing on the title screen or while a save loads.
+- Every 250 ms: report checks first, read the received state again, then apply items. Put the Extras menu last, so that its
+  failure can't hold up anything else.
+- Reach memory only through `IGameMemory`, so that tests can replace it.
+- Before patching code, compare every address with the bytes you expect. If one differs, change nothing and log it.
+- Patch in memory only. Fill any new data before pointing the game at it.
+
+## Finding the save layout
+
+The Steam executables are often encrypted on disk (a `.bind` section), so read the code from the running game.
+
+1. **Ask the owner before starting a game.** Their mods connect on launch, and a new seed moves their saves aside. Check the
+   mod's server settings first, and close only what you started.
+2. Copy the running game's image, read-only, and load it in Ghidra or `objdump`. `build-output/dumpimg.py <process.exe> <out.exe>`
+   does the copying. `build-output` is not in git, so on another machine it has to be written again.
+3. Find the live save data, then the level records, collectibles, characters, purchases, Extras and Studs.
+4. Find the completion counter. It shows what counts towards 100%, and often where each part is saved.
+5. Compare the tables in memory with the extracted data. Every level, character and price should match.
+6. Write each offset in the hand-off file, and say whether it comes from code, from a live save or from a guess.
+
+### The character shop
+
+A LEGO shop won't sell a character that is already playable. Without a fix, receiving one makes its purchase check impossible.
+
+| Fix | Used by |
+|---|---|
+| Send the shop's own "is it playable?" calls to code that reads the purchase bit (`HubShopPatch`). Best if the game has a purchase bit. | Clone Wars, Pirates |
+| Send the shop's own reads of the unlocked characters to a copy that the client keeps, which holds the bought ones (`CharacterShopPatch`). Works without a purchase bit, if the shop reads them through a pointer. | Harry Potter 5-7 |
+| Lock received but unbought characters while the shop is open. | Batman, Indiana Jones, Harry Potter 1-4 |
+
+Also check whether opening the shop marks unlocked characters as bought. Batman's did, so its client patches that.
+
+### The Extras menu
+
+The pause menu's code is nearly the same in all six newer games, so search for its shape: a bit test (`sar reg,5`, then
+`and` with a shifted 1) through a global pointer that is written only once.
+
+1. Find that pointer, and every place that reads it.
+2. Separate the menu's reads (choosing an Extra, and listing them) from those of the shop and the completion counter.
+3. Give `ExtrasMenuPatch` only the menu's reads. The rest must keep reading the save.
+4. Find the list of Extras, and in a record its size and its "switched on" byte. These differ between games.
+5. Check whether purchase bits and list positions match. They don't in Batman (`MenuPosition`).
+
+Each hand-off file lists its game's addresses under "Extras as items".
+
+## Testing before you call it done
+
+- [ ] The check list matches the game's completion counter.
+- [ ] The generator runs, and the client builds without errors or warnings.
+- [ ] Seeds generate alone with default options, each goal, Open Levels, and every on/off option switched the other way. Run
+      at least 20 with default options, as solo seeds can fail to fill.
+- [ ] A seed generates with all the games together.
+- [ ] On a simulated save, each flag sends exactly its own check, and setting everything sends all of them.
+- [ ] Items change only their own bytes. Nothing changes on the title screen or without a session.
+- [ ] A received character or Extra can still be bought, and a bought one doesn't work until received.
+- [ ] Every patched address matches a copy of the real code, and altered code is refused.
+
+A simulated save follows the layout you wrote down. It can't show that the layout is right; only the game can.
+
+**First run in the game**, in this order: the mod connects, a new game starts, one level sends the right checks, a received
+character is playable, one of each purchase, an Extra received and switched on, then the goal.
+
+## Installing
+
+The installed copies should always match the repository. Close the game first, and never install a world whose client can't
+handle its items yet.
+
+```powershell
+python tools/build_apworld.py --world lego_<game> --install C:/ProgramData/Archipelago/custom_worlds
+```
+
+```powershell
+$env:RELOADEDIIMODS = 'C:\path\to\Reloaded-II\Mods'; dotnet build client/Lego<Game>
+```
+
+In Reloaded-II, add the game, enable the mod for it, and deploy the ASI Loader. Without that, the mod may not load, because of
+Steam's encryption.
+
+## The hand-off file
+
+Same sections, in this order, in every new one:
+
+1. A first paragraph with the date and whether the client has run in the game.
+2. **Tested**, with numbers.
+3. **Not tested in game**.
+4. **Extras as items**: how it works, addresses, how to test it.
+5. **Design**: the choices made without asking the owner.
+6. **Facts about the install**: folder, Steam app id, SHA-256, where the saves are.
+7. **Save layout** and other addresses.
+8. **How the client works**.
+9. **Next steps**.

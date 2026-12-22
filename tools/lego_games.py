@@ -69,6 +69,10 @@ def hp_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_harry_potter", "character_data").CHARACTERS]
 
 
+def hp2_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_harry_potter_2", "character_data").CHARACTERS]
+
+
 def clone_wars_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_clone_wars", "character_data").CHARACTERS]
 
@@ -123,6 +127,13 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0xB140, studs=0x80A0, characters=0xADB0, block_pointer_rva=0xB7DB84, start=0, unlocked=1,
                   exe_sha256="B6847508B286E9C049675F07D5A44491ACA05842284DF17335DCAD223CB86DD0"),
         pirates_characters),
+    # Found in the same way as "cw". Buying a character with the client running does not change "characters".
+    GameProfile(
+        "hp2", "LEGO Harry Potter: Years 5-7", "harry2.exe",
+        ROAMING / "WB Games" / "LEGO Harry Potter 2" / "SavedGames",
+        SaveBlock(size=0x54158, studs=0x1A70, characters=0x37E8, block_pointer_rva=0xC54554, start=0, unlocked=1,
+                  exe_sha256="D933F68E1F7CF738933390AA070166123C27958656AC72D6BD03706FF47A74F0"),
+        hp2_characters),
     # Live save data not located yet: snapshots and comparisons only.
     GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
                 ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
