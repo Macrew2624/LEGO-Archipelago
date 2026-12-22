@@ -13,6 +13,7 @@ internal sealed record SlotOptions(
     bool BundleModeUnlocks,
     bool OpenLevels,
     bool BonusLevels,
+    bool HintPurchases,
     IReadOnlyList<int> StartingLevels)
 {
     public const string AllChecksGoal = "all_checks";
@@ -20,7 +21,7 @@ internal sealed record SlotOptions(
     public const string PercentagesGoal = "percentages";
 
     public static SlotOptions Default { get; } =
-        new(0, AllChecksGoal, 100, 100, 100, 100, false, false, true, Array.Empty<int>());
+        new(0, AllChecksGoal, 100, 100, 100, 100, false, false, true, true, Array.Empty<int>());
 
     // OpenLevels and StartingLevels need no client handling: the server sends those Level Unlocks as
     // starting items, which arrive like any received item. They are read so the log shows every option.
@@ -43,13 +44,14 @@ internal sealed record SlotOptions(
             ReadFlag(data, "bundle_mode_unlocks"),
             ReadFlag(data, "open_levels"),
             !data.TryGetProperty("bonus_levels", out var bonus) || bonus.ValueKind != JsonValueKind.False,
+            ReadFlag(data, "hint_purchases"),
             startingLevels);
     }
 
     public override string ToString() =>
         $"goal={Goal}, minikits={MinikitPercentage}%, true_hero={TrueHeroPercentage}%, " +
         $"characters_shop={CharactersShopPercentage}%, extras_shop={ExtrasShopPercentage}%, " +
-        $"bundle_mode_unlocks={BundleModeUnlocks}, open_levels={OpenLevels}, bonus_levels={BonusLevels}, " +
+        $"bundle_mode_unlocks={BundleModeUnlocks}, open_levels={OpenLevels}, bonus_levels={BonusLevels}, hint_purchases={HintPurchases}, " +
         $"starting_levels=[{string.Join(",", StartingLevels)}], logic_version={LogicVersion}";
 
     private static bool ReadFlag(JsonElement data, string name) =>

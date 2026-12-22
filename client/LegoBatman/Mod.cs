@@ -220,6 +220,9 @@ public class Mod : ModBase // <= Do not Remove.
     {
         var options = _slotOptions;
         var reported = _checkStore.Locations.ToHashSet();
+        // Seeds from before logic version 3 lack five of the Extras, so count only the ones this seed has.
+        var extras = _serverLocations is { } inSeed
+            ? GameData.ExtraLocations.Where(location => inSeed.Contains(location)).ToArray() : GameData.ExtraLocations;
         return options.Goal switch
         {
             SlotOptions.StoryLevelsGoal => GameData.StoryLocations.All(reported.Contains),
@@ -227,7 +230,7 @@ public class Mod : ModBase // <= Do not Remove.
                 Count(reported, GameData.MinikitLocations) >= Needed(options.MinikitPercentage, GameData.MinikitLocations.Length) &&
                 Count(reported, GameData.TrueHeroLocations) >= Needed(options.TrueHeroPercentage, GameData.TrueHeroLocations.Length) &&
                 Count(reported, GameData.ShopLocations) >= Needed(options.CharactersShopPercentage, GameData.ShopLocations.Length) &&
-                Count(reported, GameData.ExtraLocations) >= Needed(options.ExtrasShopPercentage, GameData.ExtraLocations.Length),
+                Count(reported, extras) >= Needed(options.ExtrasShopPercentage, extras.Length),
             // The server's list follows the slot's options (bonus levels on or off); it is always known once connected.
             _ => _serverLocations is { } serverLocations && serverLocations.All(reported.Contains),
         };

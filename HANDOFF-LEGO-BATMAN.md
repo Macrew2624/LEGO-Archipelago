@@ -49,6 +49,27 @@ The bits are now generated per level (`LevelInfo.CitizenBit`, `ExtraBit`). They 
 30 levels, and `ReportChecksAsync` gave the right check for every bit on a fake save block; no citizen rescue or
 Extras purchase has been tried in game with it. Ids and logic are unchanged, so existing seeds stay valid.
 
+### Added 2026-12-22: five more Extras checks (logic version 3)
+
+Silhouettes, Beep Beep, Ice Rink, Disguise and Extra Toggle: sold for 10,000 to 50,000 studs with no Red Brick needed
+(the shop's code tests only the price for them). 536 checks by default. Logic waits for a complete hero chapter,
+as for the Characters shop. They count towards the Extras percentage (now 35). Older seeds still work: they just
+don't have these checks, and the client counts only the Extras the seed has. Six seeds generated (two with TCS) and
+detection passed on a fake save block; not tried in game. The code at `0x4EE6C0` (probably cheat codes) also sets
+the bought bit and the Red Brick, so entering an Extra's cheat code would likely send its checks.
+
+### Added 2026-12-22: 40 Hints (logic version 4), and what 100% needs
+
+The game's own completion counter (`0x434630`) adds up to 486 points: levels 336 (Story 6, all Minikits 2, True
+Hero 2, Red Brick 1 each; bonus levels 3 each), characters and vehicles 75, Extras 35, Hints 40. All of them are now
+checks (576 by default). `HINTS` in `hint_data.py` holds the 40; option Hint Purchases, on by default. Hints 14-43
+are each sold only once a Hero Chapter 3 level is complete (condition test at `0x5D5150`). Seven seeds
+generated, and detection passed on a fake save block; not tried in game. The counter also confirms that a bonus level's +3
+byte marks it complete, which the client had assumed.
+
+TCS's counter (`0x42B080`) also includes the 12 episode bonus levels, so its Episode Bonuses option is now on by
+default (760 checks). With it on, TCS covers everything that counter reads.
+
 ### Next steps
 
 1. Play Hero 1-3. Expect Story, Batmobile and Batcycle checks. True Hero gives the Free Play Unlock for Hero 1-2.
@@ -136,7 +157,7 @@ The Batman client, suit unlock checks and relaxed villain level rule are on `mai
   - Whether the shop sells villain entries only in Arkham is also unknown.
 - **Not done:**
   - Randomized Extras as items.
-  - The Extras that aren't Red Brick Extras (Disguise, Beep Beep, Ice Rink...), probably cheat-code only.
+  - (Done 2026-12-22: Silhouettes, Beep Beep, Ice Rink, Disguise and Extra Toggle are checks.)
   - Two suit upgrades with no Red Brick (Heat Aura, More Batarang Damage).
 
 ## Goal
@@ -249,11 +270,12 @@ game restart. Copy contents match from offset 0x2030 to the end (0x9E48). Offset
   - +7: Red Brick found; tested by setting it.
   - +8: a float, 600.0.
 - Collected minikit names per sub-level: 10 × 8-byte names plus a count, from 0x2624. Not needed.
+- `0x9BA8`: Hint bought bits, by shop position. 3-42 are checks, 0-2 are free, 43-53 are sold only at 100%.
 - `0x9BB0`: Characters shop bought bits. Bit = position of the entry among the 53 shop entries sorted by
   COLLECTION.TXT index (Freeze Girl 19, Riddler Goon 21). Opening the shop sets the bit of every character
   whose unlock byte is 3. So a received character counts as bought; the owner accepted this.
 - `0x9BD0`: hero levels' Red Brick Extras bought, bits 0-14 in level order.
-- `0x9BC0`: the other Extras list. Bits 0-4 are five Extras that need no Red Brick (not checks); bits 5-19 are
+- `0x9BC0`: the other Extras list. Bits 0-4 are the five Extras that need no Red Brick (`SHOP_EXTRAS`); bits 5-19 are
   the villain levels' Red Brick Extras in level order.
 - `0x9BDC` (16 bits): suits.
   - Bit 0 = Batsuit, bits 1–4 = Heat Protection, Glide, Demolition, Sonic.

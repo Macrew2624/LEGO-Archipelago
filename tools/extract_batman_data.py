@@ -3,7 +3,8 @@
 Usage: python tools/extract_batman_data.py "<game folder>"
 
 The game folder must hold the extracted .DAT contents (LEVELS/, CHARS/, STUFF/) next to LEGOBatman.exe.
-Writes worlds/lego_batman/level_data.py, character_data.py, extra_data.py and suit_data.py.
+Writes worlds/lego_batman/level_data.py, character_data.py, extra_data.py, hint_data.py and
+suit_data.py.
 
 Sources:
 - LEVELS/EPISODES.TXT: the three hero and three villain chapters and their five levels each.
@@ -75,6 +76,9 @@ EXTRA_NAMES = {
     "immunetofreeze": "Immune To Freeze", "regenerate": "Regenerate Hearts", "extrahearts": "Extra Hearts",
     "invincibility": "Invincibility",
 }
+# The Extras the shop sells without a Red Brick (texts 601-604 and 621).
+SHOP_EXTRA_NAMES = {"silhouettes": "Silhouettes", "beepbeep": "Beep Beep", "icerink": "Ice Rink",
+                    "disguises": "Disguise", "extratoggle": "Extra Toggle"}
 
 
 def strip_comment(line: str) -> str:
@@ -235,8 +239,10 @@ def unlock_rule(terms: str) -> tuple:
     return ("start",)
 
 
-def read_extra_table(exe: pathlib.Path) -> list[str]:
-    """Reads the Extras table's id strings, in table order, from the executable."""
+def read_exe_tables(exe: pathlib.Path) -> tuple[list[str], list[tuple[str, int, int]], list[tuple]]:
+    """Reads from the executable the Extras table's id strings, in table order, and the Extras the shop sells
+    without a Red Brick, in shop order: (id, index in the Extras table, price), and the paid Hints that count
+    towards 100%: (shop position, text id, price, area file of the level that must be complete or None)."""
     data = exe.read_bytes()
     pe = struct.unpack_from("<I", data, 0x3C)[0]
     section_count = struct.unpack_from("<H", data, pe + 6)[0]
@@ -270,7 +276,46 @@ def read_extra_table(exe: pathlib.Path) -> list[str]:
     first = last
     while string_at(struct.unpack_from("<I", data, first - 16)[0]):
         first -= 16
-    return [string_at(struct.unpack_from("<I", data, record)[0]) for record in range(first, last + 16, 16)]
+    table = [string_at(struct.unpack_from("<I", data, record)[0]) for record in range(first, last + 16, 16)]
+
+    # The shop's own table has 28-byte rows: Extras record pointer, price, cheat code (7), Red Brick level (1,
+    # 0xFF for none), and at +16 the row's name. These rows are named shopextra01 to shopextra05, in shop order.
+    shop_extras = []
+    while (name_offset := data.find(f"\0shopextra{len(shop_extras) + 1:02}\0".encode())) >= 0:
+        row = data.find(struct.pack("<I", to_va(name_offset + 1))) - 16
+        record, price = struct.unpack_from("<II", data, row)
+        assert data[row + 15] == 0xFF, "this Extra needs a Red Brick"
+        index, remainder = divmod(to_offset(record) - first, 16)
+        assert remainder == 0 and 0 <= index < len(table)
+        shop_extras.append((table[index], index, price))
+    assert len(shop_extras) == 5
+
+    # Hints: 12-byte rows (text id, condition, level variable pointer, price), ended by a text id of -1. Another
+    # table pairs level names with those variables. Condition 1 needs that level complete; 3 and 4 need 100%.
+    start = data.find(struct.pack("<hBB", 860, 0, 0xFF))
+    assert start > 0 and data.find(struct.pack("<hBB", 860, 0, 0xFF), start + 1) == -1
+    hints = []
+    for slot in range(64):
+        text_id, condition, _unused, variable, price = struct.unpack_from("<hBBII", data, start + slot * 12)
+        if text_id == -1:
+            break
+        if price == 0 or condition in (3, 4):
+            continue
+        assert condition in (0, 1), condition
+        area = None
+        if condition == 1:
+            pairs = []
+            at = -1
+            while (at := data.find(struct.pack("<I", variable), at + 1)) >= 0:
+                name_offset = to_offset(struct.unpack_from("<I", data, at - 4)[0])
+                if name_offset is not None:
+                    raw = data[name_offset:data.find(b"\0", name_offset)]
+                    if raw and raw.replace(b"_", b"").isalnum():
+                        pairs.append(raw.decode().lower())
+            assert len(pairs) == 1, pairs
+            area = pairs[0]
+        hints.append((slot, text_id, price, area))
+    return table, shop_extras, hints
 
 
 def unique_names(entries: list[tuple[str, str]]) -> dict[str, str]:
@@ -350,7 +395,9 @@ def main() -> None:
             assert e["id"] in story_players, f"Story unlock {e['id']} is not a Story player in any level"
 
     # Red Brick extras, indexed by their position in the exe's Extras table.
-    extra_table = read_extra_table(game / "LEGOBatman.exe")
+    extra_table, shop_extra_rows, hints = read_exe_tables(game / "LEGOBatman.exe")
+    shop_extras = tuple((SHOP_EXTRA_NAMES[extra_id], extra_id, index, price)
+                        for extra_id, index, price in shop_extra_rows)
     extras = tuple((EXTRA_NAMES[level[7]], level[7], extra_table.index(level[7]), level[4]) for level in levels)
 
     write_module(WORLD / "level_data.py",
@@ -368,9 +415,17 @@ def main() -> None:
                  [("CHARACTERS", characters), ("CHARACTER_ABILITIES", CHARACTER_ABILITIES),
                   ("VEHICLE_ABILITIES", VEHICLE_ABILITIES)])
     write_module(WORLD / "extra_data.py",
-                 "LEGO Batman Red Brick extras, from LEVELS/AREAS.TXT and the Extras table in LEGOBatman.exe.\n\n"
-                 "RED_BRICK_EXTRAS: (English name, extra id, index in the exe's Extras table, area file of its Red Brick).",
-                 [("RED_BRICK_EXTRAS", extras)])
+                 "LEGO Batman Extras, from LEVELS/AREAS.TXT and the Extras tables in LEGOBatman.exe.\n\n"
+                 "RED_BRICK_EXTRAS: (English name, extra id, index in the exe's Extras table, area file of its Red Brick).\n"
+                 "SHOP_EXTRAS: the ones sold without a Red Brick, in shop order: (English name, extra id, index in the exe's\n"
+                 "Extras table, price).",
+                 [("RED_BRICK_EXTRAS", extras), ("SHOP_EXTRAS", shop_extras)])
+    assert len(hints) == 40 and all(hint[3] is None or hint[3] in by_file for hint in hints)
+    write_module(WORLD / "hint_data.py",
+                 "LEGO Batman shop Hints that count towards 100%, from the Hints table in LEGOBatman.exe.\n\n"
+                 "HINTS: (shop position from 0, text id in ENGLISH.TXT, price, area file of the level that must be complete\n"
+                 "or None). The position is also the Hint's bought bit. Left out: three free Hints, and eleven sold only at 100%.",
+                 [("HINTS", hints)])
     # Each suit is introduced by the first level, in story order, with a Suit Swapper for it.
     swapper_suits = [(level[4], read_swapper_suits(game, by_file[level[4]])) for level in levels]
     suits = tuple((text[text_id], owner, next(file for file, found in swapper_suits if text_id in found))
@@ -380,7 +435,7 @@ def main() -> None:
                  "SUITS: (English name, wearer, area file of the level that introduces it). The default Batsuit and Robin Suit are not items.",
                  [("SUITS", suits)])
     print(f"{len(levels)} levels, {len(bonus_levels)} bonus levels, {len(characters)} characters/vehicles, "
-          f"{len(extras)} Red Brick extras")
+          f"{len(extras)} Red Brick extras, {len(shop_extras)} other shop extras, {len(hints)} Hints")
 
 
 if __name__ == "__main__":

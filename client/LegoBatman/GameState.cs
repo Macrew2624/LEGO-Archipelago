@@ -29,8 +29,9 @@ internal static class GameState
     // Save offsets.
     private const int LevelRecords = 0x97F4;
     private const int LevelRecordSize = 12;
+    private const int HintBoughtBits = 0x9BA8;
     private const int ShopBoughtBits = 0x9BB0;
-    // Two lists: villain levels' Extras here, hero levels' at 0x9BD0 (LevelInfo.ExtraBit counts from here for both).
+    // Two lists: the five Extras without a Red Brick and villain levels' Extras here, hero levels' at 0x9BD0 (LevelInfo.ExtraBit counts from here for both).
     private const int ExtraBoughtBits = 0x9BC0;
     private const int SuitBits = 0x9BDC;
     private const int Studs = 0x9BF8;
@@ -140,6 +141,10 @@ internal static class GameState
                 await Report(level.Citizen);
             if (Bit(ExtraBoughtBits, level.ExtraBit)) await Report(level.ExtraPurchase);
         }
+        for (var bit = 0; bit < GameData.ShopExtraLocationsByBit.Length; bit++)
+            if (Bit(ExtraBoughtBits, bit)) await Report(GameData.ShopExtraLocationsByBit[bit]);
+        foreach (var (bit, location) in GameData.Hints)
+            if (Bit(HintBoughtBits, bit)) await Report(location);
         for (var bit = 0; bit < GameData.ShopLocationsByBit.Length; bit++)
             if (Bit(ShopBoughtBits, bit)) await Report(GameData.ShopLocationsByBit[bit]);
         // From the saved Story checks, not the unlock's own byte or bit: that is already set when the

@@ -11,12 +11,16 @@ still untested in the game.
 - **Free Play collectibles:** in every level, 10 Minikits and the Red Brick, plus a Citizen in
   Peril in each of the 25 levels that aren't vehicle levels.
 - **Characters shop:** buying each of the 53 characters and vehicles sold in the shop.
-- **Extras:** buying each of the 30 Red Brick Extras (suit upgrades and Extras).
+- **Extras:** buying each of the 30 Red Brick Extras (suit upgrades and Extras), and the five that need no Red
+  Brick: Silhouettes, Beep Beep, Ice Rink, Disguise and Extra Toggle (10,000 to 50,000 studs).
 - **Story unlocks:** the vanilla unlock of each character or vehicle you play as in Story mode.
 - **Suit unlocks:** completing the Story level that introduces each of the eight special suits: Hero 1-1
   (Demolition, Technology), 1-2 (Glide, Magnet), 1-4 (Heat Protection, Sonic, Attract) and 2-3 (Water).
   Suits can still be worn at a level's Suit Swappers before their items arrive.
 - **Bonus levels** (option): completing Wayne Manor and Arkham Asylum.
+- **Hints** (option): buying Hints 4 to 43 in the shop (1,000 to 40,000 studs each, 820,000 in total). Hints 14 to
+  43 are each sold only once a certain Hero Chapter 3 level is complete. The first three Hints are free, and the last
+  eleven are sold only at 100%, so neither are checks.
 
 ## Items
 
@@ -41,5 +45,5 @@ Level Unlock.
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (Minikits, True Hero,
 Characters shop, Extras), Bundle Mode Unlocks, Open Levels (every level open in Story and Free Play
-from the start) and Bonus Levels. They work the same way as in the TCS
+from the start), Bonus Levels and Hint Purchases. They work the same way as in the TCS
 world.

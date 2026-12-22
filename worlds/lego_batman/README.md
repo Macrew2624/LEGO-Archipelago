@@ -7,7 +7,7 @@ lists what has.
 
 ## Data
 
-`level_data.py`, `character_data.py`, `extra_data.py` and `suit_data.py` are generated from the extracted
+`level_data.py`, `character_data.py`, `extra_data.py`, `hint_data.py` and `suit_data.py` are generated from the extracted
 game files. Don't edit them by hand:
 
     python tools/extract_batman_data.py "D:/SteamLibrary/steamapps/common/Lego Batman"

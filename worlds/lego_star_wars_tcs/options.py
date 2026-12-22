@@ -64,7 +64,7 @@ class BonusLevels(DefaultOnToggle):
     display_name = "Bonus Levels"
 
 
-class EpisodeBonuses(Toggle):
+class EpisodeBonuses(DefaultOnToggle):
     """Add a check for completing each episode's Character Bonus and Minikit Bonus in time (12 checks).
     Both open once all six of the episode's chapters are complete in Story. The Character Bonus needs a
     character for every ability; the Minikit Bonus needs one of the episode's Minikit vehicles built."""

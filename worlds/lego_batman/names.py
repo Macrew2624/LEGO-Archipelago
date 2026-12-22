@@ -5,14 +5,15 @@ client's id table: the world and the client then share one source.
 """
 
 from .character_data import CHARACTER_ABILITIES, CHARACTERS, VEHICLE_ABILITIES
-from .extra_data import RED_BRICK_EXTRAS
+from .extra_data import RED_BRICK_EXTRAS, SHOP_EXTRAS
+from .hint_data import HINTS
 from .level_data import BONUS_LEVELS, LEVELS
 from .suit_data import SUITS
 
 GAME_NAME = "LEGO Batman: The Videogame"
 # Distinct from TCS (1_234_567_000 and up), so both games can share one multiworld.
 BASE_ID = 1_234_667_000
-LOGIC_VERSION = 2  # 2 added the suit unlock checks.
+LOGIC_VERSION = 4  # 2 added the suit unlock checks, 3 the five shop Extras that need no Red Brick, 4 the Hints.
 
 
 def level_label(index: int) -> str:
@@ -89,7 +90,7 @@ for _index, _label in enumerate(LEVEL_LABELS):
 SHOP_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[6] is not None)
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[7] for entry in SHOP_ENTRIES}
 EXTRA_LOCATION_TABLE = {f"Purchase {name}": BASE_ID + 5_000 + table_index
-                        for name, _id, table_index, _area in RED_BRICK_EXTRAS}
+                        for name, _id, table_index, _rest in (*RED_BRICK_EXTRAS, *SHOP_EXTRAS)}
 STORY_UNLOCK_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[5] == ("story",))
 STORY_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {entry[2]}": BASE_ID + 6_000 + entry[7]
                                for entry in STORY_UNLOCK_ENTRIES}
@@ -103,9 +104,11 @@ SUIT_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {name}": BASE_ID + 7_0
 SUIT_UNLOCK_LEVELS = {f"Level Completion - Unlock {name}": LEVEL_INDEX_BY_FILE[area] for name, _wearer, area in SUITS}
 BONUS_LOCATION_TABLE = {f"Bonus Level - {name} Completion": BASE_ID + 8_000 + index
                         for index, (name, _file, _area) in enumerate(BONUS_LEVELS)}
+# Hints are numbered by shop position; the first three are free, so the numbers start at 4.
+HINT_LOCATION_TABLE = {f"Purchase Hint {hint[0] + 1}": BASE_ID + 9_000 + hint[0] for hint in HINTS}
 ALL_LOCATION_TABLE = {**STORY_LOCATION_TABLE, **COLLECTIBLE_LOCATION_TABLE, **SHOP_LOCATION_TABLE,
                       **EXTRA_LOCATION_TABLE, **STORY_UNLOCK_LOCATION_TABLE,
-                      **SUIT_UNLOCK_LOCATION_TABLE, **BONUS_LOCATION_TABLE}
+                      **SUIT_UNLOCK_LOCATION_TABLE, **BONUS_LOCATION_TABLE, **HINT_LOCATION_TABLE}
 assert len(set(ALL_LOCATION_TABLE.values())) == len(ALL_LOCATION_TABLE)
 assert len(set(ITEM_NAME_TO_ID.values())) == len(ITEM_NAME_TO_ID)
-assert len(SHOP_LOCATION_TABLE) == 53 and len(EXTRA_LOCATION_TABLE) == 30  # Numbers quoted in options.py.
+assert len(SHOP_LOCATION_TABLE) == 53 and len(EXTRA_LOCATION_TABLE) == 35 and len(HINT_LOCATION_TABLE) == 40  # Numbers quoted in options.py.

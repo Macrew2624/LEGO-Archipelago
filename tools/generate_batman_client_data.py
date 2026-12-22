@@ -60,14 +60,14 @@ def main() -> None:
     citizen_levels = [index for index, level in enumerate(n.LEVELS) if level[8]]
     # The game sells Extras from two lists, each numbered in the exe's Extras table order (level order). Hero
     # levels' Extras fill one, saved 16 bytes after the other. The villain levels' come after five Extras
-    # that need no Red Brick.
+    # that need no Red Brick (SHOP_EXTRAS, bits 0-4).
     extra_bits, hero_count, villain_count = [], 0, 0
     for level in n.LEVELS:
         if level[0] == "hero":
             extra_bits.append(16 * 8 + hero_count)
             hero_count += 1
         else:
-            extra_bits.append(5 + villain_count)
+            extra_bits.append(len(n.SHOP_EXTRAS) + villain_count)
             villain_count += 1
     level_rows = []
     for index, label in enumerate(n.LEVEL_LABELS):
@@ -125,6 +125,16 @@ def main() -> None:
         "",
         "    /// <summary>Characters shop location ids, in the order of the game's shop bought bits.</summary>",
         f"    public static readonly long[] ShopLocationsByBit = {cs_long_array(location for _c, location in shop_rows)};",
+        "",
+        "    /// <summary>Purchase location ids of the Extras that need no Red Brick, in the order of their bought bits.</summary>",
+        "    public static readonly long[] ShopExtraLocationsByBit = "
+        f"{cs_long_array(loc[f'Purchase {entry[0]}'] for entry in n.SHOP_EXTRAS)};",
+        "",
+        "    /// <summary>Shop Hints that are checks, each with its bought bit.</summary>",
+        "    public static readonly (int Bit, long Location)[] Hints =",
+        "    {",
+        *[f"        ({hint[0]}, {loc[f'Purchase Hint {hint[0] + 1}']}L)," for hint in n.HINTS],
+        "    };",
         "",
         "    /// <summary>Story character, vehicle and suit unlock checks, each with the Story checks of the levels that give it.</summary>",
         "    public static readonly (long Location, long[] StoryLocations)[] StoryUnlocks =",

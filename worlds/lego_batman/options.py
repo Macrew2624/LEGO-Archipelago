@@ -41,7 +41,7 @@ class CharactersShopPercentage(GoalPercentage):
 
 
 class ExtrasShopPercentage(GoalPercentage):
-    """With the Percentages goal: the share of the 30 Red Brick Extras purchases needed."""
+    """With the Percentages goal: the share of the 35 Extras purchases needed."""
     display_name = "Extras Shop Percentage"
 
 
@@ -63,6 +63,13 @@ class BonusLevels(DefaultOnToggle):
     display_name = "Bonus Levels"
 
 
+class HintPurchases(DefaultOnToggle):
+    """Add a check for buying each of the 40 shop Hints that count towards 100%. They cost 1,000 to 40,000
+    studs each, 820,000 in total. Thirty of them are only sold once a certain Hero Chapter 3 level is
+    complete."""
+    display_name = "Hint Purchases"
+
+
 @dataclass
 class LegoBatmanOptions(PerGameCommonOptions):
     goal: Goal
@@ -73,3 +80,4 @@ class LegoBatmanOptions(PerGameCommonOptions):
     bundle_mode_unlocks: BundleModeUnlocks
     open_levels: OpenLevels
     bonus_levels: BonusLevels
+    hint_purchases: HintPurchases

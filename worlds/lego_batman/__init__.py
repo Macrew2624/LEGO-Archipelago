@@ -3,8 +3,8 @@
 Game data comes from the *_data.py modules, generated from the extracted game files by
 tools/extract_batman_data.py. Design agreed with the owner on 2026-12-21:
 - Checks: Story completion and True Hero (in Story) of the 30 levels, Free Play collectibles (10 Minikits,
-  a Red Brick and a Citizen in Peril per level), Characters shop purchases, Red Brick Extras purchases, the vanilla unlock
-  of each Story character, vehicle and special suit, and optionally the two bonus levels.
+  a Red Brick and a Citizen in Peril per level), Characters shop purchases, Extras purchases, the vanilla unlock
+  of each Story character, vehicle and special suit, and optionally the two bonus levels and 40 shop Hints.
 - Items: one Level Unlock per level (hero and villain levels in one pool; Hero Chapter 1 is open from the start),
   Free Play Unlocks, every character and vehicle except Batman and Robin, and the eight special suits.
 - Goals and options mirror the TCS world.
@@ -51,9 +51,12 @@ class LegoBatmanWorld(World):
     location_name_to_id = ALL_LOCATION_TABLE
 
     def enabled_location_table(self) -> dict[str, int]:
-        if self.options.bonus_levels:
-            return ALL_LOCATION_TABLE
-        return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in BONUS_LOCATION_TABLE}
+        excluded = set()
+        if not self.options.bonus_levels:
+            excluded |= BONUS_LOCATION_TABLE.keys()
+        if not self.options.hint_purchases:
+            excluded |= HINT_LOCATION_TABLE.keys()
+        return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in excluded}
 
     def create_regions(self) -> None:
         menu = Region("Menu", self.player, self.multiworld)
@@ -127,7 +130,7 @@ class LegoBatmanWorld(World):
             state.has_any(p, player) for providers in VEHICLE_ABILITY_PROVIDERS.values() for p in providers)
 
     def shop_rule(self, unlock: tuple):
-        """Access rule for a Characters shop entry, from its COLLECTION.TXT unlock condition. The shop
+        """Access rule for a shop entry, from its unlock condition (COLLECTION.TXT's for characters). The shop
         conservatively also waits for a complete hero chapter, as the shop has not been tested."""
         kind = unlock[0]
         if kind == "area_complete":
@@ -168,6 +171,10 @@ class LegoBatmanWorld(World):
             self.get_location(f"Purchase {name}").access_rule = \
                 lambda state, i=LEVEL_INDEX_BY_FILE[area]: self.can_free_play(state, i)
 
+        # The other Extras only cost studs. Like the Characters shop, they wait for a complete hero chapter.
+        for name, _id, _table_index, _price in SHOP_EXTRAS:
+            self.get_location(f"Purchase {name}").access_rule = self.hero_chapter_complete
+
         # A Story character or vehicle unlocks when a level it is played in is completed in Story.
         for entry in STORY_UNLOCK_ENTRIES:
             self.get_location(f"Level Completion - Unlock {entry[2]}").access_rule = \
@@ -176,6 +183,12 @@ class LegoBatmanWorld(World):
         # A special suit unlocks when the level that introduces it is completed in Story.
         for name, index in SUIT_UNLOCK_LEVELS.items():
             self.get_location(name).access_rule = lambda state, i=index: self.level_open(state, i)
+
+        # Hints cost only studs, but most are sold only once a certain level is complete.
+        if self.options.hint_purchases:
+            for slot, _text_id, _price, area in HINTS:
+                unlock = ("area_complete", area) if area else ("any_hero_episode_complete",)
+                self.get_location(f"Purchase Hint {slot + 1}").access_rule = self.shop_rule(unlock)
 
         if self.options.bonus_levels:
             for name, _file, _area in BONUS_LEVELS:
@@ -236,6 +249,7 @@ class LegoBatmanWorld(World):
             "bundle_mode_unlocks": bool(self.options.bundle_mode_unlocks),
             "open_levels": bool(self.options.open_levels),
             "bonus_levels": bool(self.options.bonus_levels),
+            "hint_purchases": bool(self.options.hint_purchases),
             "starting_levels": list(STARTING_LEVEL_INDICES),
             "level_count": len(LEVELS),
             "total_checks": len(self.enabled_location_table()),
