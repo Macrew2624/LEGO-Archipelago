@@ -8,10 +8,11 @@ Archipelago worlds and Reloaded II clients for LEGO games, so several of them ca
 |---|---|---|---|
 | LEGO Star Wars: The Complete Saga | `worlds/lego_star_wars_tcs/` | `client/LegoStarWarsTCS/` | Playable |
 | LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see `HANDOFF-LEGO-BATMAN.md` |
+| LEGO Indiana Jones: The Original Adventures | `worlds/lego_indiana_jones/` | `client/LegoIndianaJones/` | First level tested in game; see `HANDOFF-LEGO-INDIANA-JONES.md` |
 
 - `tools/` — data extractors that generate world data from extracted game files, and `build_apworld.py` (`--world <name>`).
   `probe.py <game>` snapshots and compares a game's saves and memory, and `poke.py <game>` edits live progress for testing.
-  Both work with `batman` and `tcs`; `probe.py` can also snapshot `indy` and `indy2`. Add games in `lego_games.py`.
+  Both work with `batman`, `tcs` and `indy`; `probe.py` can also snapshot `indy2`. Add games in `lego_games.py`.
 - `research/` — notes on addresses and game behavior (game binaries there are never committed).
 
 The sections below describe LEGO Star Wars: The Complete Saga.

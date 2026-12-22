@@ -59,6 +59,10 @@ def tcs_characters() -> list[int]:
             *load_world_module("lego_star_wars_tcs", "vehicle_data").VEHICLE_SAVE_INDICES.values()]
 
 
+def indy_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_indiana_jones", "character_data").CHARACTERS]
+
+
 GAMES = {game.key: game for game in (
     GameProfile(
         "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
@@ -74,9 +78,15 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0x9E7C, studs=0x9C3C, characters=0x9D20, base_rva=0x4648A0,
                   exe_sha256="085688E73561C61F4619FCF1F3006C56425CA365E80EA5FC0175BAB334CEC671"),
         tcs_characters),
-    # No world or client yet: snapshots and comparisons only.
-    GameProfile("indy", "LEGO Indiana Jones: The Original Adventures", "LEGOIndy.exe",
-                LOCAL / "LucasArts" / "LEGOIndianaJones" / "SavedGames"),
+    # Found by searching the running game for the save file's bytes. A second copy, 0x7F80 higher, is only used
+    # for saving; the game's code reads and writes this one.
+    GameProfile(
+        "indy", "LEGO Indiana Jones: The Original Adventures", "LEGOIndy.exe",
+        LOCAL / "LucasArts" / "LEGOIndianaJones" / "SavedGames",
+        SaveBlock(size=0x9FB0, studs=0x9D60, characters=0x9E4C, base_rva=0x5A3660,
+                  exe_sha256="C12F7348EC63AED61F56EB15D825F15B8340500668FA8C8DCF06C2F332E5E5FD"),
+        indy_characters),
+    # Live save data not located yet: snapshots and comparisons only.
     GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
                 ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
 )}
