@@ -3,9 +3,9 @@
 // </auto-generated>
 namespace LegoBatman;
 
-internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Suit, Character, Vehicle }
+internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Suit, Character, Vehicle, Extra }
 
-/// <summary>An item: its kind and value (stud amount, level index, suit index, or character save index).</summary>
+/// <summary>An item: its kind and value (stud amount, level index, suit index, character save index, or an Extra's purchase bit).</summary>
 internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);
 
 /// <summary>One story level: its AREAS.TXT index, the ids of its checks (0 when it has none), and the save bits
@@ -17,7 +17,7 @@ internal static class GameData
 {
     public const string GameName = "LEGO Batman: The Videogame";
     public const long BaseId = 1234667000L;
-    public const int LogicVersion = 4;
+    public const int LogicVersion = 5;
     public const int LevelCount = 30;
 
     public static readonly string[] LevelLabels =
@@ -188,6 +188,9 @@ internal static class GameData
     public static readonly int[] RandomizedSaveIndices = { 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 33, 41, 43, 45, 48, 50, 51, 52, 54, 55, 56, 57, 58, 59, 61, 64, 66, 67, 68, 70, 129, 130, 131, 132, 158, 186, 189, 192, 193, 196, 198, 203, 205, 206, 208, 209, 210, 257, 269, 271, 272, 274, 278, 280, 281, 282, 283, 284, 285, 286, 287, 289, 290 };
     public const int SuitCount = 8;
 
+    /// <summary>The purchase bits of the Extras that are items.</summary>
+    public static readonly int[] ExtraItemBits = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 };
+
     public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>
     {
         [1234667001L] = new(ItemKind.Studs, 10, "Silver Stud"),
@@ -262,6 +265,41 @@ internal static class GameData
         [1234667305L] = new(ItemKind.Suit, 5, "Suit: Technology Suit"),
         [1234667306L] = new(ItemKind.Suit, 6, "Suit: Magnet Suit"),
         [1234667307L] = new(ItemKind.Suit, 7, "Suit: Attract Suit"),
+        [1234667700L] = new(ItemKind.Extra, 4, "Extra: Extra Toggle"),
+        [1234667702L] = new(ItemKind.Extra, 3, "Extra: Disguise"),
+        [1234667706L] = new(ItemKind.Extra, 0, "Extra: Silhouettes"),
+        [1234667707L] = new(ItemKind.Extra, 1, "Extra: Beep Beep"),
+        [1234667709L] = new(ItemKind.Extra, 2, "Extra: Ice Rink"),
+        [1234667713L] = new(ItemKind.Extra, 13, "Extra: Power Brick Detector"),
+        [1234667716L] = new(ItemKind.Extra, 10, "Extra: Stud Magnet"),
+        [1234667718L] = new(ItemKind.Extra, 11, "Extra: Character Studs"),
+        [1234667732L] = new(ItemKind.Extra, 19, "Extra: Invincibility"),
+        [1234667733L] = new(ItemKind.Extra, 5, "Extra: Score x2"),
+        [1234667735L] = new(ItemKind.Extra, 15, "Extra: Fast Build"),
+        [1234667736L] = new(ItemKind.Extra, 6, "Extra: Score x4"),
+        [1234667737L] = new(ItemKind.Extra, 17, "Extra: Regenerate Hearts"),
+        [1234667738L] = new(ItemKind.Extra, 12, "Extra: Minikit Detector"),
+        [1234667739L] = new(ItemKind.Extra, 7, "Extra: Score x6"),
+        [1234667742L] = new(ItemKind.Extra, 8, "Extra: Score x8"),
+        [1234667745L] = new(ItemKind.Extra, 9, "Extra: Score x10"),
+        [1234667750L] = new(ItemKind.Extra, 16, "Extra: Immune To Freeze"),
+        [1234667751L] = new(ItemKind.Extra, 18, "Extra: Extra Hearts"),
+        [1234667752L] = new(ItemKind.Extra, 14, "Extra: Always Score Multiply"),
+        [1234667754L] = new(ItemKind.Extra, 135, "Extra: Sonic Pain"),
+        [1234667755L] = new(ItemKind.Extra, 136, "Extra: Area Effect"),
+        [1234667756L] = new(ItemKind.Extra, 137, "Extra: Bats"),
+        [1234667757L] = new(ItemKind.Extra, 133, "Extra: More Detonators"),
+        [1234667758L] = new(ItemKind.Extra, 132, "Extra: Slam"),
+        [1234667759L] = new(ItemKind.Extra, 140, "Extra: Fast Walk"),
+        [1234667760L] = new(ItemKind.Extra, 141, "Extra: Faster Pieces"),
+        [1234667761L] = new(ItemKind.Extra, 139, "Extra: Decoy"),
+        [1234667763L] = new(ItemKind.Extra, 130, "Extra: More Batarang Targets"),
+        [1234667765L] = new(ItemKind.Extra, 129, "Extra: Fast Batarangs"),
+        [1234667766L] = new(ItemKind.Extra, 142, "Extra: Piece Detector"),
+        [1234667767L] = new(ItemKind.Extra, 128, "Extra: Fast Grapple"),
+        [1234667768L] = new(ItemKind.Extra, 131, "Extra: Flaming Batarang"),
+        [1234667769L] = new(ItemKind.Extra, 138, "Extra: Freeze Batarang"),
+        [1234667770L] = new(ItemKind.Extra, 134, "Extra: Armour Plating"),
         [1234668002L] = new(ItemKind.Character, 2, "Character: Batgirl"),
         [1234668004L] = new(ItemKind.Character, 4, "Character: Catwoman"),
         [1234668005L] = new(ItemKind.Character, 5, "Character: Catwoman (Classic)"),

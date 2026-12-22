@@ -21,6 +21,8 @@ mod that has only been tested on the first level.
 - One **Level Unlock** for each level. The six Raiders of the Lost Ark levels are open from the start.
 - One **Free Play Unlock** for each level (left out with Bundle Mode Unlocks).
 - Every **character** except Indiana Jones and Satipo, who start unlocked.
+- Every **Extra** (24), unless Randomize Extras is off. Buying one is still a check, but the pause menu only
+  offers it once you receive it. An Extra you receive works without buying it.
 - Studs fill the remaining slots.
 
 ## Logic
@@ -33,4 +35,4 @@ puts them on sale, with its Free Play Unlock.
 ## Options
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (Artefact Pieces, True Adventurer,
-Characters shop, Extras), Bundle Mode Unlocks, Open Levels and Bonus Levels.
+Characters shop, Extras), Bundle Mode Unlocks, Randomize Extras (on by default), Open Levels and Bonus Levels.

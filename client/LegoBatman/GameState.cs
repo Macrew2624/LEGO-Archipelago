@@ -13,7 +13,19 @@ internal sealed record ReceivedState(
     IReadOnlySet<int> CharacterSaveIndices,
     IReadOnlySet<long> CheckedLocations,
     bool BundleModeUnlocks,
-    long PendingStuds);
+    long PendingStuds,
+    IReadOnlySet<int>? Extras);  // By purchase bit; null when this seed leaves Extras as in the normal game.
+
+/// <summary>The game's memory. Tests replace it.</summary>
+internal interface IGameMemory
+{
+    byte[] Read(int address, int size);
+    void Write(int address, byte[] bytes);
+    /// <summary>Allocates memory holding zeros and returns its address.</summary>
+    int AddData(int size);
+    /// <summary>Changes four bytes of the game's code, in memory only.</summary>
+    void PatchCode(int address, int value);
+}
 
 /// <summary>
 /// Reads and writes the game's live copy of its save data (layout in HANDOFF-LEGO-BATMAN.md, "Save layout").
@@ -34,6 +46,8 @@ internal static class GameState
     // Two lists: the five Extras without a Red Brick and villain levels' Extras here, hero levels' at 0x9BD0 (LevelInfo.ExtraBit counts from here for both).
     private const int ExtraBoughtBits = 0x9BC0;
     private const int SuitBits = 0x9BDC;
+    // The Extras the pause menu offers, by position in its list. The shop sets a bit here with the purchase bit.
+    internal const int OwnedExtras = 0x9BE0;
     private const int Studs = 0x9BF8;
     private const int CharacterStates = 0x9CEC;
     private const int CitizenBits = 0x9E38;
@@ -60,11 +74,8 @@ internal static class GameState
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool ReadProcessMemory(IntPtr process, IntPtr address, [Out] byte[] buffer, nuint size, out nuint read);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool WriteProcessMemory(IntPtr process, IntPtr address, byte[] buffer, nuint size, out nuint written);
+    internal static IGameMemory Memory = new ProcessMemory();
+    private static ExtrasMenuPatch? _extrasMenu;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool VirtualProtect(IntPtr address, nuint size, uint protection, out uint oldProtection);
@@ -181,7 +192,7 @@ internal static class GameState
             if (At(LevelRecords + area * LevelRecordSize + StoryComplete) != 0) await Report(location);
     }
 
-    private static async Task ApplyItemsAsync(int block, ReceivedState state, bool shopOpen, Func<long, Task> studsPaid)
+    internal static async Task ApplyItemsAsync(int block, ReceivedState state, bool shopOpen, Func<long, Task> studsPaid)
     {
         for (var index = 0; index < GameData.Levels.Length; index++)
         {
@@ -223,7 +234,30 @@ internal static class GameState
                 await studsPaid(paid);
             }
         }
+        ApplyExtras(block, state);  // Last, so that a failure here stops nothing else.
     }
+
+    /// <summary>
+    /// Makes the pause menu offer the received Extras instead of the bought ones. The save data is left alone, so the
+    /// shop still sells a received Extra, and a bought one still counts towards the game's completion.
+    /// </summary>
+    private static void ApplyExtras(int block, ReceivedState state)
+    {
+        if (state.Extras is null && _extrasMenu is null) return;
+        var owned = BitConverter.ToUInt64(Read(block + OwnedExtras, 8));
+        var items = MenuBits(GameData.ExtraItemBits);
+        var shown = state.Extras is null ? owned : (owned & ~items) | (MenuBits(state.Extras) & items);
+        // The set is filled before the menu is sent to it.
+        if (_extrasMenu is null) _extrasMenu = ExtrasMenuPatch.Apply(Memory, shown);
+        else _extrasMenu.Show(Memory, shown);
+        if (state.Extras is not null) ExtrasMenuPatch.SwitchOff(Memory, items & ~shown);
+    }
+
+    /// <summary>Where the Extras menu lists the Extra with this purchase bit: Adaptive Difficulty, bits 0 to 19, then bits 128 to 142.</summary>
+    internal static int MenuPosition(int purchaseBit) => purchaseBit < 128 ? purchaseBit + 1 : purchaseBit - 128 + 21;
+
+    private static ulong MenuBits(IEnumerable<int> purchaseBits) =>
+        purchaseBits.Aggregate(0UL, (bits, bit) => bits | 1UL << MenuPosition(bit));
 
     private static bool IsShopOpen() => BitConverter.ToInt32(Read(ShopOpenFlag, 4)) != 0;
 
@@ -250,7 +284,103 @@ internal static class GameState
         if (Read(address, 1)[0] != value) Write(address, new[] { value });
     }
 
-    private static byte[] Read(int address, int size)
+    private static byte[] Read(int address, int size) => Memory.Read(address, size);
+
+    private static void Write(int address, byte[] bytes) => Memory.Write(address, bytes);
+}
+
+/// <summary>
+/// The pause menu offers the Extras whose bit is set in the save's bought Extras, which it finds through a pointer. This
+/// sends the menu's own reads of that pointer to a set the client keeps. Everything else still reads the save.
+/// </summary>
+internal sealed class ExtrasMenuPatch
+{
+    internal const int BoughtExtrasPointer = 0xABE2C0;
+    // Leads to the Extras: the address of the records, their number, and at +0x10 the flags of those switched on.
+    internal const int ExtrasListPointer = 0x960AF4;
+    // In a record: the address of the Extra's definition, which has its flags at +8, and whether it is switched on.
+    internal const int RecordSize = 28, SwitchedOn = 0x18, DefinitionFlags = 8, ActiveFlags = 0x10;
+
+    /// <summary>Addresses, inside the menu's instructions, of the pointer's address.</summary>
+    internal static readonly int[] Reads =
+    {
+        0x5CEF2F,  // Choosing one.
+        0x5CF127, 0x5CF14E, 0x5CF225, 0x5CF242,  // Listing them.
+    };
+
+    private readonly int _set;
+
+    private ExtrasMenuPatch(int set) => _set = set;
+
+    internal static ExtrasMenuPatch Apply(IGameMemory memory, ulong shown)
+    {
+        foreach (var read in Reads)
+            if (BitConverter.ToInt32(memory.Read(read, 4)) != BoughtExtrasPointer)
+                throw new InvalidOperationException($"The game's code at 0x{read:X8} is not the expected read; the Extras menu is not patched.");
+        // A pointer to the set, then the set.
+        var address = memory.AddData(16);
+        var patch = new ExtrasMenuPatch(address + 8);
+        memory.Write(patch._set, BitConverter.GetBytes(shown));
+        memory.Write(address, BitConverter.GetBytes(patch._set));
+        foreach (var read in Reads) memory.PatchCode(read, address);
+        return patch;
+    }
+
+    internal void Show(IGameMemory memory, ulong shown)
+    {
+        if (BitConverter.ToUInt64(memory.Read(_set, 8)) != shown) memory.Write(_set, BitConverter.GetBytes(shown));
+    }
+
+    /// <summary>Switches off the given Extras, such as one bought and switched on before the client connected.</summary>
+    internal static void SwitchOff(IGameMemory memory, ulong extras)
+    {
+        int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
+        var list = Int(ExtrasListPointer);
+        if (list == 0) return;
+        var records = Int(list);
+        var count = Int(list + 4);
+        if (records == 0 || count is <= 0 or > 64) return;
+        var data = memory.Read(records, count * RecordSize);
+        var changed = false;
+        var active = 0UL;
+        for (var index = 0; index < count; index++)
+        {
+            if (data[index * RecordSize + SwitchedOn] == 0) continue;
+            if ((extras >> index & 1) != 0)
+            {
+                memory.Write(records + index * RecordSize + SwitchedOn, new byte[] { 0 });
+                changed = true;
+            }
+            else active |= BitConverter.ToUInt64(memory.Read(BitConverter.ToInt32(data, index * RecordSize) + DefinitionFlags, 8));
+        }
+        if (changed) memory.Write(list + ActiveFlags, BitConverter.GetBytes(active));
+    }
+}
+
+/// <summary>This process's own memory, read and written without crashing on an address that is not mapped.</summary>
+internal sealed class ProcessMemory : IGameMemory
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadProcessMemory(IntPtr process, IntPtr address, [Out] byte[] buffer, nuint size, out nuint read);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool WriteProcessMemory(IntPtr process, IntPtr address, byte[] buffer, nuint size, out nuint written);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr VirtualAlloc(IntPtr address, nuint size, uint allocationType, uint protection);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool VirtualProtect(IntPtr address, nuint size, uint protection, out uint oldProtection);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool FlushInstructionCache(IntPtr process, IntPtr address, nuint size);
+
+    private const uint CommitAndReserve = 0x3000, ReadWrite = 0x04, ExecuteReadWrite = 0x40;
+
+    public byte[] Read(int address, int size)
     {
         var buffer = new byte[size];
         if (!ReadProcessMemory(GetCurrentProcess(), new IntPtr(address), buffer, (nuint)size, out var read) || read != (nuint)size)
@@ -258,10 +388,28 @@ internal static class GameState
         return buffer;
     }
 
-    private static void Write(int address, byte[] bytes)
+    public void Write(int address, byte[] bytes)
     {
         if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(address), bytes, (nuint)bytes.Length, out var written) ||
             written != (nuint)bytes.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not write game address 0x{address:X8}.");
+    }
+
+    public int AddData(int size)
+    {
+        var address = VirtualAlloc(IntPtr.Zero, (nuint)size, CommitAndReserve, ReadWrite);
+        if (address == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not allocate memory for data.");
+        return address.ToInt32();
+    }
+
+    public void PatchCode(int address, int value)
+    {
+        var target = new IntPtr(address);
+        if (!VirtualProtect(target, 4, ExecuteReadWrite, out var oldProtection))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not unprotect game code at 0x{address:X8}.");
+        // One write, as the game may be running this code.
+        Marshal.WriteInt32(target, value);
+        VirtualProtect(target, 4, oldProtection, out _);
+        FlushInstructionCache(GetCurrentProcess(), target, 4);
     }
 }

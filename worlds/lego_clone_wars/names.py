@@ -12,7 +12,7 @@ GAME_NAME = "LEGO Star Wars III: The Clone Wars"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000), LEGO Indiana Jones (1_234_767_000) and
 # LEGO Harry Potter (1_234_867_000).
 BASE_ID = 1_234_967_000
-LOGIC_VERSION = 1
+LOGIC_VERSION = 3
 
 LEVEL_LABELS = tuple(f"{label} - {name}" for label, name, *_rest in LEVELS)
 # The Prologue and Ventress' story are open from the start, so that solo seeds have enough early checks to fill.
@@ -32,9 +32,10 @@ LEVEL_UNLOCK_ITEM_TABLE = {name: BASE_ID + 100 + index for index, name in enumer
 # BASE_ID + 1000 + the save index from CHARS.TXT, which numbers the unlock bytes.
 STARTING_CHARACTERS = tuple(entry for entry in CHARACTERS if entry[0] in STARTING)
 RANDOMIZED = tuple(entry for entry in CHARACTERS if entry[0] not in STARTING)
-# The ones a player buys. The rest are given by completing a level, which has its own check. Cad Bane and Count Dooku are
-# on sale long before the bonus level that gives them.
+# The ones a player buys. The rest are given by completing a level. Cad Bane and Count Dooku are on sale long before the
+# bonus level that gives them, so they count as bought.
 SOLD = tuple(entry for entry in RANDOMIZED if entry[7] or not entry[6])
+STORY_UNLOCK_ENTRIES = tuple(entry for entry in RANDOMIZED if entry not in SOLD)
 
 
 def unlock_item_name(entry: tuple) -> str:
@@ -47,7 +48,11 @@ ABILITY_PROVIDERS = {ability: tuple(unlock_item_name(entry) for entry in RANDOMI
 assert all(ABILITY_PROVIDERS.values()), ABILITY_PROVIDERS
 PROGRESSION_CHARACTERS = frozenset(name for providers in ABILITY_PROVIDERS.values() for name in providers)
 
-ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE}
+# The Extras, items unless the Randomize Extras option is off. The item id is BASE_ID + 700 + the number their purchase
+# check uses.
+EXTRA_ITEM_TABLE = {f"Extra: {extra[0]}": BASE_ID + 700 + extra[2] for extra in EXTRAS}
+
+ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE, **EXTRA_ITEM_TABLE}
 
 # Locations.
 STORY_LOCATION_TABLE = {f"{label} - Story Completion": BASE_ID + 2_000 + index
@@ -57,6 +62,9 @@ TRUE_JEDI_LOCATION_TABLE = {f"{label} - True Jedi": BASE_ID + 2_100 + index
 MINIKIT_LOCATION_TABLE = {f"{label} - Minikit {number + 1}": BASE_ID + 3_000 + index * MINIKITS + number
                           for index, label in enumerate(LEVEL_LABELS) for number in range(MINIKITS)}
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[1] for entry in SOLD}
+# Sent when any level that gives the character (entry[6]) is complete. Logic and client both use this.
+STORY_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {entry[2]}": BASE_ID + 8_000 + entry[1]
+                               for entry in STORY_UNLOCK_ENTRIES}
 EXTRA_LOCATION_TABLE = {f"Purchase Extra: {extra[0]}": BASE_ID + 5_000 + extra[2] for extra in EXTRAS}
 RED_BRICK_LOCATION_TABLE = {f"Hub - Red Brick ({extra[0]})": BASE_ID + 5_100 + extra[2] for extra in EXTRAS}
 SPACE_MISSION_LOCATION_TABLE = {f"{planet} - Space Mission": BASE_ID + 6_000 + index
@@ -70,7 +78,8 @@ MISSION_LOCATION_TABLE = {f"Bounty Hunter Mission {index + 1} - {target}": BASE_
 
 LOCATION_TABLES = (STORY_LOCATION_TABLE, TRUE_JEDI_LOCATION_TABLE, MINIKIT_LOCATION_TABLE, SHOP_LOCATION_TABLE,
                    EXTRA_LOCATION_TABLE, RED_BRICK_LOCATION_TABLE, SPACE_MISSION_LOCATION_TABLE,
-                   REPUBLIC_ASSAULT_LOCATION_TABLE, SEPARATIST_ASSAULT_LOCATION_TABLE, MISSION_LOCATION_TABLE)
+                   REPUBLIC_ASSAULT_LOCATION_TABLE, SEPARATIST_ASSAULT_LOCATION_TABLE, MISSION_LOCATION_TABLE,
+                   STORY_UNLOCK_LOCATION_TABLE)
 ALL_LOCATION_TABLE = {name: code for table in LOCATION_TABLES for name, code in table.items()}
 assert len(set(ALL_LOCATION_TABLE.values())) == len(ALL_LOCATION_TABLE) == sum(map(len, LOCATION_TABLES))
 assert len(set(ITEM_NAME_TO_ID.values())) == len(ITEM_NAME_TO_ID)

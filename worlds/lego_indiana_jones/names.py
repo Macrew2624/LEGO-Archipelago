@@ -11,7 +11,7 @@ from .level_data import BONUS_LEVELS, LEVELS
 GAME_NAME = "LEGO Indiana Jones: The Original Adventures"
 # Distinct from TCS (1_234_567_000 and up) and LEGO Batman (1_234_667_000 and up).
 BASE_ID = 1_234_767_000
-LOGIC_VERSION = 1
+LOGIC_VERSION = 2
 
 FILMS = {1: "Raiders", 2: "Temple", 3: "Crusade"}
 LEVEL_LABELS = tuple(f"{FILMS[film]} {chapter} - {name}" for film, chapter, name, *_rest in LEVELS)
@@ -46,7 +46,12 @@ ABILITY_PROVIDERS = {ability: tuple(unlock_item_name(entry) for entry in RANDOMI
 assert all(ABILITY_PROVIDERS.values()), ABILITY_PROVIDERS
 PROGRESSION_CHARACTERS = frozenset(name for providers in ABILITY_PROVIDERS.values() for name in providers)
 
-ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **FREE_PLAY_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE}
+# The Extras, items unless the Randomize Extras option is off. The item id is BASE_ID + 700 + the number their purchase
+# check uses.
+EXTRA_ITEM_TABLE = {f"Extra: {extra[0]}": BASE_ID + 700 + extra[2] for extra in EXTRAS}
+
+ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **FREE_PLAY_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE,
+                   **EXTRA_ITEM_TABLE}
 
 # Locations.
 STORY_LOCATION_TABLE = {f"{label} - Story Completion": BASE_ID + 2_000 + index

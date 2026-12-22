@@ -24,6 +24,8 @@ def main() -> None:
               for index, name in enumerate(n.LEVEL_UNLOCK_NAMES)]
     items += [(n.CHARACTER_ITEM_TABLE[n.unlock_item_name(entry)], "Character", entry[1], n.unlock_item_name(entry))
               for entry in n.RANDOMIZED]
+    extra_item_bits = {extra[0]: extra[2] for extra in n.EXTRAS}
+    items += [(n.EXTRA_ITEM_TABLE[f"Extra: {name}"], "Extra", bit, f"Extra: {name}") for name, bit in extra_item_bits.items()]
     assert len(items) == len(n.ITEM_NAME_TO_ID)
 
     level_rows = [(level[3], *(loc[f"{label} - {check}"] for check in ("Story Completion", "True Pirate", "Minikit 1", "Compass Item 1")))
@@ -44,9 +46,9 @@ def main() -> None:
         "// </auto-generated>",
         "namespace LegoPirates;",
         "",
-        "internal enum ItemKind { Studs, LevelUnlock, Character }",
+        "internal enum ItemKind { Studs, LevelUnlock, Character, Extra }",
         "",
-        "/// <summary>An item: its kind and value (stud amount, level index, or character save index).</summary>",
+        "/// <summary>An item: its kind and value (stud amount, level index, character save index, or an Extra's purchase bit).</summary>",
         "internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);",
         "",
         "/// <summary>One level: its index in the save data's area records and the ids of its checks.</summary>",
@@ -83,6 +85,9 @@ def main() -> None:
         "    /// <summary>Checks by LEVELS.TXT room index: the port's Gold Bricks.</summary>",
         f"    public static readonly (int Room, long Location)[] GoldBrickChecks = {cs_pairs(bricks)};",
         "",
+        "    /// <summary>The purchase bits of the Extras that are items.</summary>",
+        "    public static readonly int[] ExtraItemBits = { " + ", ".join(map(str, sorted(extra_item_bits.values()))) + " };",
+        "",
         "    public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>",
         "    {",
         *[f"        [{item_id}L] = new(ItemKind.{kind}, {value}, {cs_string(name)}),"
@@ -97,6 +102,7 @@ def main() -> None:
         "    // Location groups the goal counts; the world counts the same groups.",
         f"    public static readonly long[] StoryLocations = {cs_long_array(n.STORY_LOCATION_TABLE.values())};",
         f"    public static readonly long[] MinikitLocations = {cs_long_array(n.MINIKIT_LOCATION_TABLE.values())};",
+        f"    public static readonly long[] CompassLocations = {cs_long_array(n.COMPASS_LOCATION_TABLE.values())};",
         f"    public static readonly long[] TruePirateLocations = {cs_long_array(n.TRUE_PIRATE_LOCATION_TABLE.values())};",
         f"    public static readonly long[] ShopLocations = {cs_long_array(n.SHOP_LOCATION_TABLE.values())};",
         f"    public static readonly long[] ExtraLocations = {cs_long_array(n.EXTRA_LOCATION_TABLE.values())};",

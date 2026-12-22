@@ -12,7 +12,7 @@ GAME_NAME = "LEGO Pirates of the Caribbean: The Video Game"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000), LEGO Indiana Jones (1_234_767_000),
 # LEGO Harry Potter (1_234_867_000) and LEGO Star Wars III (1_234_967_000).
 BASE_ID = 1_235_067_000
-LOGIC_VERSION = 1
+LOGIC_VERSION = 3
 
 LEVEL_LABELS = tuple(f"{label} - {name}" for label, name, *_rest in LEVELS)
 # The first film is open from the start, so that solo seeds have enough early checks to fill.
@@ -45,7 +45,11 @@ ABILITY_PROVIDERS = {ability: tuple(unlock_item_name(entry) for entry in RANDOMI
 assert all(ABILITY_PROVIDERS.values()), ABILITY_PROVIDERS
 PROGRESSION_CHARACTERS = frozenset(name for providers in ABILITY_PROVIDERS.values() for name in providers)
 
-ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE}
+# The Extras, items unless the Randomize Extras option is off. The item id is BASE_ID + 700 + the number their purchase
+# check uses.
+EXTRA_ITEM_TABLE = {f"Extra: {extra[0]}": BASE_ID + 700 + extra[2] for extra in EXTRAS}
+
+ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE, **EXTRA_ITEM_TABLE}
 
 # Locations.
 STORY_LOCATION_TABLE = {f"{label} - Story Completion": BASE_ID + 2_000 + index
@@ -70,4 +74,4 @@ assert len(set(ALL_LOCATION_TABLE.values())) == len(ALL_LOCATION_TABLE) == sum(m
 assert len(set(ITEM_NAME_TO_ID.values())) == len(ITEM_NAME_TO_ID)
 # Numbers quoted in options.py.
 assert (len(MINIKIT_LOCATION_TABLE), len(TRUE_PIRATE_LOCATION_TABLE), len(SHOP_LOCATION_TABLE),
-        len(EXTRA_LOCATION_TABLE)) == (200, 20, 43, 20)
+        len(EXTRA_LOCATION_TABLE), len(COMPASS_LOCATION_TABLE)) == (200, 20, 43, 20, 160)

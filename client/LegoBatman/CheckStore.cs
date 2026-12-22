@@ -24,6 +24,7 @@ internal sealed class CheckStore
         public HashSet<int> UnlockedFreePlayLevels { get; set; } = new();
         public HashSet<int> UnlockedSuits { get; set; } = new();
         public HashSet<int> UnlockedCharacterSaveIndices { get; set; } = new();
+        public HashSet<int> UnlockedExtras { get; set; } = new();
         public long PendingStuds { get; set; }
     }
 
@@ -53,6 +54,7 @@ internal sealed class CheckStore
         state.UnlockedFreePlayLevels ??= new();
         state.UnlockedSuits ??= new();
         state.UnlockedCharacterSaveIndices ??= new();
+        state.UnlockedExtras ??= new();
         state.NextItemIndex = Math.Max(0, state.NextItemIndex);
         state.PendingStuds = Math.Max(0, state.PendingStuds);
         return state;
@@ -75,6 +77,8 @@ internal sealed class CheckStore
     public IReadOnlyCollection<int> UnlockedFreePlayLevels { get { lock (_stateLock) return _state.UnlockedFreePlayLevels.ToArray(); } }
     public IReadOnlyCollection<int> UnlockedSuits { get { lock (_stateLock) return _state.UnlockedSuits.ToArray(); } }
     public IReadOnlyCollection<int> UnlockedCharacterSaveIndices { get { lock (_stateLock) return _state.UnlockedCharacterSaveIndices.ToArray(); } }
+    /// <summary>Received Extras, by the save bit of their purchase.</summary>
+    public IReadOnlyCollection<int> UnlockedExtras { get { lock (_stateLock) return _state.UnlockedExtras.ToArray(); } }
     public long PendingStuds { get { lock (_stateLock) return _state.PendingStuds; } }
 
     /// <summary>
@@ -109,6 +113,7 @@ internal sealed class CheckStore
                 case ItemKind.Suit: state.UnlockedSuits.Add(item.Value); break;
                 case ItemKind.Character:
                 case ItemKind.Vehicle: state.UnlockedCharacterSaveIndices.Add(item.Value); break;
+                case ItemKind.Extra: state.UnlockedExtras.Add(item.Value); break;
                 case ItemKind.Studs: state.PendingStuds += item.Value; break;
             }
             state.NextItemIndex = Math.Max(state.NextItemIndex, nextItemIndex);

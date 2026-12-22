@@ -30,6 +30,25 @@ The layout comes from the running game's code, read-only at the title screen. Th
 - That a Gold Brick, Student in Peril or Red Brick found in a later year's version of a room is saved on the room the
   check is named after.
 
+## Extras as items (2026-12-22)
+
+`randomize_extras`, on by default, makes the 24 Extras items (id base + 700). Buying one stays a check. The save's bits stay
+as the game sets them, so the shop, the checks and the game's own completion are unaffected.
+
+**Not tested in game.** Tested: the client's logic on simulated memory (2,701 assertions), the patched addresses
+against the game's code, and seeds with the option on and off, alone and with all six games.
+To test: receive an Extra without buying it and switch it on; then buy it; then buy one that was not received and check
+that the pause menu does not offer it.
+
+How it works (`ExtrasMenuPatch` in `GameState.cs`): the pause menu finds the bits of the Extras to offer (save `0x1A58`)
+through the pointer at `0xF723F8`. The client changes the menu's own reads of that pointer, in memory only, to a set it keeps with the
+received Extras. It also switches off any Extra that was not received, at every poll. If the code is not the expected one, nothing is
+patched, the log says so, and Extras work as in the normal game.
+
+List positions equal the bought bits.
+List of Extras: `[0xE278F8]` leads to the records' address, their count and the active flags. A record is 20 bytes, switched on at +`0x12`, active flags at list +`0x10`.
+Menu functions: choose around `0x74DB00`, list `0x74E390`. Read from `build-output/hp-memory.exe`, a copy of the running game's image.
+
 ## Design
 
 It follows the other worlds. Choices made without asking the owner, so change them if they disagree:

@@ -5,9 +5,10 @@ Reloaded-II's `Mods` folder. **The client has never run in the game.**
 
 ## Tested
 
-- 60 seeds generated without a failure: 22 with default options, 8 Story Levels, 14 random Percentages, 6 Open Levels,
-  4 with minimal accessibility, and 6 alongside the other five LEGO worlds. 468 checks.
-- The client's detection code on a simulated save, in a 32-bit test program (6,840 assertions, no failures). Each check was
+- 24 seeds after the compass slider was added: 16 with the Percentages goal, 4 default, 4 alongside the other LEGO games. Before
+  that, with the same checks and logic, 60 seeds: 22 with default options, 8 Story Levels, 14 random Percentages, 6 Open Levels,
+  4 with minimal accessibility, and 6 alongside the other five LEGO worlds. No failures. 468 checks.
+- The client's detection code on a simulated save, in a 32-bit test program (6,841 assertions, no failures). Each check was
   found exactly once and only by its own flag, and level checks waited for their Level Unlock. Items changed only their
   own bytes. Nothing happened on the title screen, while loading or without a session. The simulation follows the layout
   below, so it cannot show that the layout itself is right.
@@ -29,6 +30,25 @@ characters matched the generated data, and the game's totals matched the list of
 - When minikits, compass items and Red Hats reach the save data: at once, or at the end of a level.
 - What the save files look like. Only `SavedGames` with Steam's marker file has been seen.
 
+## Extras as items (2026-12-22)
+
+`randomize_extras`, on by default, makes the 20 Extras items (id base + 700). Buying one stays a check. The save's bits stay
+as the game sets them, so the shop, the checks and the game's own completion are unaffected.
+
+**Not tested in game.** Tested: the client's logic on simulated memory (2,701 assertions), the patched addresses
+against the game's code, and seeds with the option on and off, alone and with all six games.
+To test: receive an Extra without buying it and switch it on; then buy it; then buy one that was not received and check
+that the pause menu does not offer it.
+
+How it works (`ExtrasMenuPatch` in `GameState.cs`): the pause menu finds the bits of the Extras to offer (save `0x8080`)
+through the pointer at `0xF7BD9C`. The client changes the menu's own reads of that pointer, in memory only, to a set it keeps with the
+received Extras. It also switches off any Extra that was not received, at every poll. If the code is not the expected one, nothing is
+patched, the log says so, and Extras work as in the normal game.
+
+List positions equal the bought bits.
+List of Extras: `[0xE1882C]` leads to the records' address, their count and the active flags. A record is 24 bytes, switched on at +`0x13`, active flags at list +`0x10`.
+Menu functions: choose around `0x82265A`, list around `0x822982`. Read from a copy of the running game's image.
+
 ## Design
 
 It follows `lego_clone_wars`. Choices made without asking the owner, so change them if they disagree:
@@ -38,7 +58,7 @@ It follows `lego_clone_wars`. Choices made without asking the owner, so change t
 - **An Extra and its Red Hat are one check.** You pay for the hat, then pick it up, and the pickup sets both saved bits
   together. The game awards three points for that one event.
 - **Compass items** are numbered by saved bit. The game's files only have the developers' names for them.
-- The compass items are not part of the Percentages goal, which keeps the same four groups as the other games.
+- The Percentages goal has a fifth slider here, for compass items; the owner asked for it on 2026-12-22.
 - **The Ride** has one check, no Level Unlock, and needs everything in logic: its door takes 84 Gold Bricks, all there
   are outside it. The Story Levels goal leaves it out.
 - The 36 story characters are items (except Captain Jack Sparrow and Will Turner) but have no check, as the game doesn't

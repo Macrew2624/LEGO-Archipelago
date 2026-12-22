@@ -70,6 +70,12 @@ class HintPurchases(DefaultOnToggle):
     display_name = "Hint Purchases"
 
 
+class RandomizeExtras(DefaultOnToggle):
+    """Shuffle the 35 Extras into the item pool. Buying one is still a check, but the Extra itself only works once its
+    item arrives."""
+    display_name = "Randomize Extras"
+
+
 @dataclass
 class LegoBatmanOptions(PerGameCommonOptions):
     goal: Goal
@@ -81,3 +87,4 @@ class LegoBatmanOptions(PerGameCommonOptions):
     open_levels: OpenLevels
     bonus_levels: BonusLevels
     hint_purchases: HintPurchases
+    randomize_extras: RandomizeExtras

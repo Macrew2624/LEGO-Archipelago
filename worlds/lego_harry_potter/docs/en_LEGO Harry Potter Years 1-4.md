@@ -21,6 +21,8 @@ games here. The game client is a Reloaded-II mod that has only been tested on th
 
 - One **Level Unlock** for each level. The six Year 1 levels are open from the start.
 - Every **character** except Harry Potter, Hermione Granger and Ron Weasley, who start unlocked.
+- Every **Extra** (24), unless Randomize Extras is off. Buying one is still a check, but the pause menu only
+  offers it once you receive it. An Extra you receive works without buying it.
 - Studs fill the remaining slots.
 
 ## How Level Unlocks work
@@ -43,4 +45,4 @@ house, and Voldemort's or Tom Riddle's snake access. Purchases of characters and
 ## Options
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (House Crest pieces, True Wizard,
-Characters shop, Extras), Open Levels and Bonus Levels.
+Characters shop, Extras), Randomize Extras (on by default), Open Levels and Bonus Levels.

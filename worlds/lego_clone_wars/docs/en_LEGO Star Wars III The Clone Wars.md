@@ -8,8 +8,9 @@ games here. The game client is a Reloaded-II mod that has not been tested in the
 - **Levels:** Story Completion and True Jedi in each of the 22 levels, and their ten minikits each. Castle of Doom and
   Hostage Crisis are included.
 - **Hub:** 18 Red Bricks.
-- **Purchases:** 105 characters and vehicles, and 18 Extras. The characters a level gives you for completing it have no
-  check of their own.
+- **Purchases:** 105 characters and vehicles, and 18 Extras.
+- **Level Completion - Unlock X:** the 46 characters and vehicles that you get by completing a level. If several levels
+  give the same one, any of them will do.
 - **Planets:** a space mission, a Republic assault and a Separatist assault on each of the 16 planets.
 - **Bounty hunter missions:** all 16.
 
@@ -18,6 +19,8 @@ games here. The game client is a Reloaded-II mod that has not been tested in the
 - One **Level Unlock** for each level. The Prologue and the six Ventress levels are open from the start.
 - Every **character and vehicle** that counts towards 100%, except Anakin Skywalker and Obi-Wan Kenobi, who are always
   unlocked.
+- Every **Extra** (18), unless Randomize Extras is off. Buying one is still a check, but the pause menu only
+  offers it once you receive it. An Extra you receive works without buying it.
 - Studs fill the remaining slots.
 
 ## How Level Unlocks work
@@ -45,4 +48,4 @@ the same. Buying a character needs the Level Unlock of the level that puts it on
 ## Options
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (minikits, True Jedi, Characters shop,
-Extras) and Open Levels.
+Extras), Randomize Extras (on by default) and Open Levels.

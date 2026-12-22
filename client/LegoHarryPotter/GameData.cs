@@ -3,9 +3,9 @@
 // </auto-generated>
 namespace LegoHarryPotter;
 
-internal enum ItemKind { Studs, LevelUnlock, Character }
+internal enum ItemKind { Studs, LevelUnlock, Character, Extra }
 
-/// <summary>An item: its kind and value (stud amount, level index, or character save index).</summary>
+/// <summary>An item: its kind and value (stud amount, level index, character save index, or an Extra's purchase bit).</summary>
 internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);
 
 /// <summary>One story level: its AREAS.TXT index and the ids of its checks.</summary>
@@ -18,7 +18,7 @@ internal readonly record struct CharacterInfo(int SaveIndex, int Price, int Leve
 internal static class GameData
 {
     public const string GameName = "LEGO Harry Potter: Years 1-4";
-    public const int LogicVersion = 1;
+    public const int LogicVersion = 2;
 
     /// <summary>LEVELS.TXT index of the title screen.</summary>
     public const int TitleRoom = 57;
@@ -330,6 +330,9 @@ internal static class GameData
     /// <summary>CHARS.TXT save indices of the characters unlocked in every save.</summary>
     public static readonly int[] StartingSaveIndices = { 90, 97, 96 };
 
+    /// <summary>The purchase bits of the Extras that are items.</summary>
+    public static readonly int[] ExtraItemBits = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23 };
+
     public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>
     {
         [1234867001L] = new(ItemKind.Studs, 10, "Silver Stud"),
@@ -360,6 +363,30 @@ internal static class GameData
         [1234867121L] = new(ItemKind.LevelUnlock, 21, "Level Unlock: Year 4-4 - Secret of the Egg"),
         [1234867122L] = new(ItemKind.LevelUnlock, 22, "Level Unlock: Year 4-5 - The Black Lake"),
         [1234867123L] = new(ItemKind.LevelUnlock, 23, "Level Unlock: Year 4-6 - The Dark Lord Returns"),
+        [1234867700L] = new(ItemKind.Extra, 0, "Extra: Silhouettes"),
+        [1234867701L] = new(ItemKind.Extra, 1, "Extra: Ice Rink"),
+        [1234867702L] = new(ItemKind.Extra, 2, "Extra: Disguise"),
+        [1234867703L] = new(ItemKind.Extra, 3, "Extra: Carrot Wands"),
+        [1234867704L] = new(ItemKind.Extra, 4, "Extra: Singing Mandrake"),
+        [1234867705L] = new(ItemKind.Extra, 5, "Extra: Character Token Detector"),
+        [1234867706L] = new(ItemKind.Extra, 6, "Extra: Fall Rescue"),
+        [1234867707L] = new(ItemKind.Extra, 7, "Extra: Character Studs"),
+        [1234867708L] = new(ItemKind.Extra, 8, "Extra: Score x2"),
+        [1234867709L] = new(ItemKind.Extra, 9, "Extra: Score x4"),
+        [1234867710L] = new(ItemKind.Extra, 10, "Extra: Score x6"),
+        [1234867711L] = new(ItemKind.Extra, 11, "Extra: Score x8"),
+        [1234867712L] = new(ItemKind.Extra, 12, "Extra: Score x10"),
+        [1234867713L] = new(ItemKind.Extra, 13, "Extra: Stud Magnet"),
+        [1234867714L] = new(ItemKind.Extra, 14, "Extra: Regenerate Hearts"),
+        [1234867715L] = new(ItemKind.Extra, 15, "Extra: Extra Hearts"),
+        [1234867716L] = new(ItemKind.Extra, 16, "Extra: Invincibility"),
+        [1234867717L] = new(ItemKind.Extra, 17, "Extra: Red Brick Detector"),
+        [1234867718L] = new(ItemKind.Extra, 18, "Extra: Hogwarts Crest Detector"),
+        [1234867719L] = new(ItemKind.Extra, 19, "Extra: Gold Brick Detector"),
+        [1234867720L] = new(ItemKind.Extra, 20, "Extra: Christmas"),
+        [1234867721L] = new(ItemKind.Extra, 21, "Extra: Collect Ghost Studs"),
+        [1234867722L] = new(ItemKind.Extra, 22, "Extra: Fast Magic"),
+        [1234867723L] = new(ItemKind.Extra, 23, "Extra: Fast Dig"),
         [1234868095L] = new(ItemKind.Character, 95, "Character: Harry (Sweater)"),
         [1234868098L] = new(ItemKind.Character, 98, "Character: Hermione (Grey Hooded Top)"),
         [1234868101L] = new(ItemKind.Character, 101, "Character: Professor Dumbledore"),

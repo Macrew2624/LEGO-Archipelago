@@ -16,7 +16,7 @@ With default options the world defines 760 checks: the 5 bonus-level completions
 - **Super Stories** (default on): adds a check for completing each episode's Super Story (6 checks). The door opens once all six chapters are complete; logic also expects Free Play and Challenge for all six, plus a character for every ability.
 - **Bounty Missions** (default on): adds a check for each of the 20 Bounty Hunter missions. The room opens once you have received Boba Fett, Greedo, IG-88, 4-LOM, Bossk and Dengar.
 - **Gold Brick Purchases** (default on): adds a check for buying each of the 14 Gold Bricks in the Cantina shop (10,000 to 75,000 studs each, 595,000 in total).
-- **Randomize Extras** (default off): the 44 Extras become items. Buying one in the Extras shop is still a check, but the Extra only works once its item arrives.
+- **Randomize Extras** (default on): the 44 Extras become items. Buying one in the Extras shop is still a check, but the Extra only works once its item arrives.
 - **Bundle Mode Unlocks** (default off): a Chapter Unlock also opens that chapter's Free Play and Challenge modes. The 72 Free Play and Challenge Unlock items leave the pool and Studs take their place.
 - **Open Levels** (default off): every chapter starts unlocked in Story, Free Play and Challenge. The unlock items become starting items and Studs take their place in the pool.
 

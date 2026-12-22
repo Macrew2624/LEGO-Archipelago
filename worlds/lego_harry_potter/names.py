@@ -12,7 +12,7 @@ from .level_data import (BONUS_LEVELS, BUILDER_LEVELS, GOLD_BRICK_ROOMS, LEVELS,
 GAME_NAME = "LEGO Harry Potter: Years 1-4"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000) and LEGO Indiana Jones (1_234_767_000).
 BASE_ID = 1_234_867_000
-LOGIC_VERSION = 1
+LOGIC_VERSION = 2
 
 LEVEL_LABELS = tuple(f"Year {year}-{chapter} - {name}" for year, chapter, name, *_rest in LEVELS)
 # All of Year 1 is open from the start, like Raiders in LEGO Indiana Jones, so that solo seeds have enough early
@@ -44,7 +44,11 @@ ABILITY_PROVIDERS = {ability: tuple(unlock_item_name(entry) for entry in RANDOMI
 assert all(ABILITY_PROVIDERS.values()), ABILITY_PROVIDERS
 PROGRESSION_CHARACTERS = frozenset(name for providers in ABILITY_PROVIDERS.values() for name in providers)
 
-ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE}
+# The Extras, items unless the Randomize Extras option is off. The item id is BASE_ID + 700 + the number their purchase
+# check uses.
+EXTRA_ITEM_TABLE = {f"Extra: {extra[0]}": BASE_ID + 700 + extra[2] for extra in EXTRAS}
+
+ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **CHARACTER_ITEM_TABLE, **EXTRA_ITEM_TABLE}
 
 # Locations.
 STORY_LOCATION_TABLE = {f"{label} - Story Completion": BASE_ID + 2_000 + index

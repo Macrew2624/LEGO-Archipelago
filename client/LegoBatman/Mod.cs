@@ -179,13 +179,14 @@ public class Mod : ModBase // <= Do not Remove.
             _checkStore.UnlockedCharacterSaveIndices.ToHashSet(),
             _checkStore.Locations.ToHashSet(),
             _slotOptions.BundleModeUnlocks,
-            _checkStore.PendingStuds);
+            _checkStore.PendingStuds,
+            _slotOptions.RandomizeExtras ? _checkStore.UnlockedExtras.ToHashSet() : null);
     }
 
     private void LogReceivedState() =>
         Log($"Received so far: {_checkStore.UnlockedLevels.Count} Level Unlocks, " +
             $"{_checkStore.UnlockedFreePlayLevels.Count} Free Play Unlocks, {_checkStore.UnlockedSuits.Count} suits, " +
-            $"{_checkStore.UnlockedCharacterSaveIndices.Count} characters/vehicles, {_checkStore.PendingStuds} Studs waiting.");
+            $"{_checkStore.UnlockedCharacterSaveIndices.Count} characters/vehicles, {_checkStore.UnlockedExtras.Count} Extras, {_checkStore.PendingStuds} Studs waiting.");
 
     /// <summary>Saves a found check and sends it when connected. The game detection code will call this.</summary>
     internal async Task ReportLocationCheckAsync(long locationId, CancellationToken cancellationToken = default)

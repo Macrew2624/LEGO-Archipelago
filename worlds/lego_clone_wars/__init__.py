@@ -57,6 +57,8 @@ class LegoCloneWarsWorld(World):
             self.multiworld.push_precollected(self.create_item(name))
         item_names = [name for name in LEVEL_UNLOCK_NAMES if name not in starting]
         item_names += CHARACTER_ITEM_TABLE
+        if self.options.randomize_extras:
+            item_names += EXTRA_ITEM_TABLE
         self.multiworld.itempool.extend(self.create_item(name) for name in item_names)
         location_count = len(self.multiworld.get_unfilled_locations(self.player))
         self.multiworld.itempool.extend(
@@ -70,6 +72,8 @@ class LegoCloneWarsWorld(World):
             classification = ItemClassification.progression
         elif name in CHARACTER_ITEM_TABLE:
             # No rule needs a character without a gating ability.
+            classification = ItemClassification.useful
+        elif name in EXTRA_ITEM_TABLE:
             classification = ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
@@ -87,6 +91,10 @@ class LegoCloneWarsWorld(World):
     def can_free_play(self, state, index: int) -> bool:
         return self.level_open(state, index) and self.has_all_abilities(state)
 
+    def can_complete(self, state, index: int) -> bool:
+        # How the hub opens the two bonus levels is not known, so they count as Free Play.
+        return self.can_free_play(state, index) if index in BONUS_LEVEL_INDICES else self.level_open(state, index)
+
     def has_everything(self, state) -> bool:
         """Every item any rule reads: holding these reaches every location."""
         return state.has_all(LEVEL_UNLOCK_NAMES, self.player) and self.has_all_abilities(state)
@@ -96,12 +104,15 @@ class LegoCloneWarsWorld(World):
             self.get_location(name).access_rule = rule
 
         for index, label in enumerate(LEVEL_LABELS):
-            # How the hub opens the two bonus levels is not known, so they count as Free Play.
-            story_rule = self.can_free_play if index in BONUS_LEVEL_INDICES else self.level_open
             for suffix in ("Story Completion", "True Jedi"):
-                set_rule(f"{label} - {suffix}", lambda state, i=index, rule=story_rule: rule(state, i))
+                set_rule(f"{label} - {suffix}", lambda state, i=index: self.can_complete(state, i))
             for number in range(MINIKITS):
                 set_rule(f"{label} - Minikit {number + 1}", lambda state, i=index: self.can_free_play(state, i))
+
+        # The game gives these for completing a level.
+        for entry in STORY_UNLOCK_ENTRIES:
+            set_rule(f"Level Completion - Unlock {entry[2]}",
+                     lambda state, levels=entry[6]: any(self.can_complete(state, i) for i in levels))
 
         minikit_characters = {level[4]: index for index, level in enumerate(LEVELS)}
         for entry in SOLD:
@@ -158,6 +169,7 @@ class LegoCloneWarsWorld(World):
             "characters_shop_percentage": self.options.characters_shop_percentage.value,
             "extras_shop_percentage": self.options.extras_shop_percentage.value,
             "open_levels": bool(self.options.open_levels),
+            "randomize_extras": bool(self.options.randomize_extras),
             "starting_levels": list(STARTING_LEVEL_INDICES),
             "level_count": len(LEVELS),
             "total_checks": len(ALL_LOCATION_TABLE),

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import Choice, PerGameCommonOptions, Range, Toggle
+from Options import Choice, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
 
 
 class Goal(Choice):
@@ -49,6 +49,12 @@ class OpenLevels(Toggle):
     display_name = "Open Levels"
 
 
+class RandomizeExtras(DefaultOnToggle):
+    """Shuffle the 18 Extras into the item pool. Buying one is still a check, but the Extra itself only works once its
+    item arrives."""
+    display_name = "Randomize Extras"
+
+
 @dataclass
 class LegoCloneWarsOptions(PerGameCommonOptions):
     goal: Goal
@@ -57,3 +63,4 @@ class LegoCloneWarsOptions(PerGameCommonOptions):
     characters_shop_percentage: CharactersShopPercentage
     extras_shop_percentage: ExtrasShopPercentage
     open_levels: OpenLevels
+    randomize_extras: RandomizeExtras

@@ -3,9 +3,9 @@
 // </auto-generated>
 namespace LegoIndianaJones;
 
-internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Character }
+internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Character, Extra }
 
-/// <summary>An item: its kind and value (stud amount, level index, or character save index).</summary>
+/// <summary>An item: its kind and value (stud amount, level index, character save index, or an Extra's purchase bit).</summary>
 internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);
 
 /// <summary>One story level: its AREAS.TXT index and the ids of its checks.</summary>
@@ -14,7 +14,7 @@ internal readonly record struct LevelInfo(int Area, long Story, long FirstArtefa
 internal static class GameData
 {
     public const string GameName = "LEGO Indiana Jones: The Original Adventures";
-    public const int LogicVersion = 1;
+    public const int LogicVersion = 2;
 
     public static readonly LevelInfo[] Levels =
     {
@@ -82,6 +82,9 @@ internal static class GameData
     public static readonly int[] StartingSaveIndices = { 0, 92 };
     public static readonly int[] RandomizedSaveIndices = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 17, 18, 25, 26, 27, 29, 34, 35, 36, 37, 38, 40, 41, 42, 44, 45, 48, 49, 51, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 68, 72, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 89, 96, 97, 102, 103, 109, 111, 112, 113, 117, 118, 119, 120, 121, 123, 124, 134, 135, 137, 141, 142, 144, 145, 146, 147, 149 };
 
+    /// <summary>The purchase bits of the Extras that are items.</summary>
+    public static readonly int[] ExtraItemBits = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 };
+
     public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>
     {
         [1234767001L] = new(ItemKind.Studs, 10, "Silver Stud"),
@@ -124,6 +127,30 @@ internal static class GameData
         [1234767215L] = new(ItemKind.FreePlayUnlock, 15, "Free Play Unlock: Crusade 4 - Trouble in the Sky"),
         [1234767216L] = new(ItemKind.FreePlayUnlock, 16, "Free Play Unlock: Crusade 5 - Desert Ambush"),
         [1234767217L] = new(ItemKind.FreePlayUnlock, 17, "Free Play Unlock: Crusade 6 - Temple of the Grail"),
+        [1234767700L] = new(ItemKind.Extra, 1, "Extra: Secret Characters"),
+        [1234767701L] = new(ItemKind.Extra, 2, "Extra: Fertiliser"),
+        [1234767702L] = new(ItemKind.Extra, 3, "Extra: Disguises"),
+        [1234767706L] = new(ItemKind.Extra, 4, "Extra: Silhouettes"),
+        [1234767707L] = new(ItemKind.Extra, 5, "Extra: Beep Beep"),
+        [1234767708L] = new(ItemKind.Extra, 6, "Extra: Ice Rink"),
+        [1234767710L] = new(ItemKind.Extra, 14, "Extra: Poo Treasure"),
+        [1234767712L] = new(ItemKind.Extra, 19, "Extra: Parcel Detector"),
+        [1234767713L] = new(ItemKind.Extra, 8, "Extra: Super Slap"),
+        [1234767715L] = new(ItemKind.Extra, 22, "Extra: Treasure Magnet"),
+        [1234767716L] = new(ItemKind.Extra, 20, "Extra: Disarm Enemies"),
+        [1234767717L] = new(ItemKind.Extra, 16, "Extra: Character Treasure"),
+        [1234767731L] = new(ItemKind.Extra, 24, "Extra: Invincibility"),
+        [1234767732L] = new(ItemKind.Extra, 9, "Extra: Treasure x2"),
+        [1234767734L] = new(ItemKind.Extra, 11, "Extra: Fast Build"),
+        [1234767735L] = new(ItemKind.Extra, 13, "Extra: Treasure x4"),
+        [1234767736L] = new(ItemKind.Extra, 18, "Extra: Regenerate Hearts"),
+        [1234767737L] = new(ItemKind.Extra, 12, "Extra: Artefact Detector"),
+        [1234767738L] = new(ItemKind.Extra, 17, "Extra: Treasure x6"),
+        [1234767741L] = new(ItemKind.Extra, 21, "Extra: Treasure x8"),
+        [1234767744L] = new(ItemKind.Extra, 23, "Extra: Treasure x10"),
+        [1234767745L] = new(ItemKind.Extra, 10, "Extra: Fast Dig"),
+        [1234767746L] = new(ItemKind.Extra, 7, "Extra: Fast Fix"),
+        [1234767747L] = new(ItemKind.Extra, 15, "Extra: Super Scream"),
         [1234768001L] = new(ItemKind.Character, 1, "Character: Han Solo"),
         [1234768002L] = new(ItemKind.Character, 2, "Character: Enemy Soldier (Desert)"),
         [1234768003L] = new(ItemKind.Character, 3, "Character: Marion"),

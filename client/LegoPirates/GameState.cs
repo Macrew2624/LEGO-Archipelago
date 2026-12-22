@@ -10,7 +10,8 @@ internal sealed record ReceivedState(
     IReadOnlySet<int> Levels,
     IReadOnlySet<int> CharacterSaveIndices,
     IReadOnlySet<long> CheckedLocations,
-    long PendingStuds);
+    long PendingStuds,
+    IReadOnlySet<int>? Extras);  // By purchase bit; null when this seed leaves Extras as in the normal game.
 
 /// <summary>The game's memory. Tests put a simulated save behind it.</summary>
 internal interface IGameMemory
@@ -19,6 +20,8 @@ internal interface IGameMemory
     void Write(int address, byte[] bytes);
     /// <summary>Puts machine code in new memory and returns its address.</summary>
     int AddCode(byte[] code);
+    /// <summary>Returns the address of new zeroed memory for data.</summary>
+    int AddData(int size);
     /// <summary>Replaces 4 bytes of the game's own code.</summary>
     void PatchCode(int address, int value);
 }
@@ -65,6 +68,7 @@ internal sealed class GameState
     private readonly Func<long, Task> _report;
     private readonly Func<long, Task> _studsPaid;
     private bool _shopPatched;
+    private ExtrasMenuPatch? _extrasMenu;
 
     /// <param name="getState">Returns null while the client should leave the game alone (no session prepared in
     /// this launch).</param>
@@ -126,6 +130,7 @@ internal sealed class GameState
         if (_getState() is not { } current) return;
         ApplyCharacters(block, data, current);
         await PayStudsAsync(block, current);
+        ApplyExtras(data, current);  // Last, so that a failure here stops nothing else.
     }
 
     private bool IsPlaying()
@@ -179,6 +184,24 @@ internal sealed class GameState
         foreach (var index in GameData.StartingSaveIndices) Set(index, true);
         foreach (var index in GameData.CharacterSaveIndices) Set(index, state.CharacterSaveIndices.Contains(index));
     }
+
+    /// <summary>
+    /// The save keeps which Extras were bought, for the shop, the checks and the game's own completion. The pause menu
+    /// is shown the received ones instead, and an Extra that was not received is switched off.
+    /// </summary>
+    private void ApplyExtras(byte[] data, ReceivedState state)
+    {
+        if (state.Extras is null && _extrasMenu is null) return;
+        var bought = BitConverter.ToUInt64(data, BoughtExtras);
+        var items = Bits(GameData.ExtraItemBits);
+        var shown = state.Extras is null ? bought : (bought & ~items) | (Bits(state.Extras) & items);
+        // The set is filled before the menu is sent to it.
+        if (_extrasMenu is null) _extrasMenu = ExtrasMenuPatch.Apply(_memory, shown);
+        else _extrasMenu.Show(_memory, shown);
+        if (state.Extras is not null) ExtrasMenuPatch.SwitchOff(_memory, items & ~shown);
+    }
+
+    private static ulong Bits(IEnumerable<int> bits) => bits.Aggregate(0UL, (set, bit) => set | 1UL << bit);
 
     private async Task PayStudsAsync(int block, ReceivedState state)
     {
@@ -260,6 +283,74 @@ internal static class HubShopPatch
     }
 }
 
+/// <summary>
+/// The pause menu offers the Extras whose bit is set in the save's bought Extras, which it finds through a pointer. This
+/// sends the menu's own reads of that pointer to a set the client keeps. Everything else still reads the save.
+/// </summary>
+internal sealed class ExtrasMenuPatch
+{
+    internal const int BoughtExtrasPointer = 0xF7BD9C;
+    // Leads to the Extras: the address of the records, their number, and at +0x10 the flags of those switched on.
+    internal const int ExtrasListPointer = 0xE1882C;
+    // In a record: the address of the Extra's definition, which has its flags at +8, and whether it is switched on.
+    internal const int RecordSize = 24, SwitchedOn = 0x13, DefinitionFlags = 8, ActiveFlags = 0x10;
+
+    /// <summary>Addresses, inside the menu's instructions, of the pointer's address.</summary>
+    internal static readonly int[] Reads =
+    {
+        0x82265A,  // Choosing one.
+        0x822982, 0x82299F, 0x822A87, 0x822AA6,  // Listing them.
+    };
+
+    private readonly int _set;
+
+    private ExtrasMenuPatch(int set) => _set = set;
+
+    internal static ExtrasMenuPatch Apply(IGameMemory memory, ulong shown)
+    {
+        foreach (var read in Reads)
+            if (BitConverter.ToInt32(memory.Read(read, 4)) != BoughtExtrasPointer)
+                throw new InvalidOperationException($"The game's code at 0x{read:X8} is not the expected read; the Extras menu is not patched.");
+        // A pointer to the set, then the set.
+        var address = memory.AddData(16);
+        var patch = new ExtrasMenuPatch(address + 8);
+        memory.Write(patch._set, BitConverter.GetBytes(shown));
+        memory.Write(address, BitConverter.GetBytes(patch._set));
+        foreach (var read in Reads) memory.PatchCode(read, address);
+        return patch;
+    }
+
+    internal void Show(IGameMemory memory, ulong shown)
+    {
+        if (BitConverter.ToUInt64(memory.Read(_set, 8)) != shown) memory.Write(_set, BitConverter.GetBytes(shown));
+    }
+
+    /// <summary>Switches off the given Extras, such as one bought and switched on before the client connected.</summary>
+    internal static void SwitchOff(IGameMemory memory, ulong extras)
+    {
+        int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
+        var list = Int(ExtrasListPointer);
+        if (list == 0) return;
+        var records = Int(list);
+        var count = Int(list + 4);
+        if (records == 0 || count is <= 0 or > 64) return;
+        var data = memory.Read(records, count * RecordSize);
+        var changed = false;
+        var active = 0UL;
+        for (var index = 0; index < count; index++)
+        {
+            if (data[index * RecordSize + SwitchedOn] == 0) continue;
+            if ((extras >> index & 1) != 0)
+            {
+                memory.Write(records + index * RecordSize + SwitchedOn, new byte[] { 0 });
+                changed = true;
+            }
+            else active |= BitConverter.ToUInt64(memory.Read(BitConverter.ToInt32(data, index * RecordSize) + DefinitionFlags, 8));
+        }
+        if (changed) memory.Write(list + ActiveFlags, BitConverter.GetBytes(active));
+    }
+}
+
 /// <summary>This process's own memory, read and written without crashing on an address that is not mapped.</summary>
 internal sealed class ProcessMemory : IGameMemory
 {
@@ -306,6 +397,13 @@ internal sealed class ProcessMemory : IGameMemory
         if (!VirtualProtect(address, (nuint)code.Length, ExecuteRead, out _))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not make the added code executable.");
         FlushInstructionCache(GetCurrentProcess(), address, (nuint)code.Length);
+        return address.ToInt32();
+    }
+
+    public int AddData(int size)
+    {
+        var address = VirtualAlloc(IntPtr.Zero, (nuint)size, CommitAndReserve, ReadWrite);
+        if (address == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not allocate memory for data.");
         return address.ToInt32();
     }
 

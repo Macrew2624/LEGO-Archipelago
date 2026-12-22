@@ -57,6 +57,8 @@ class LegoPiratesWorld(World):
             self.multiworld.push_precollected(self.create_item(name))
         item_names = [name for name in LEVEL_UNLOCK_NAMES if name not in starting]
         item_names += CHARACTER_ITEM_TABLE
+        if self.options.randomize_extras:
+            item_names += EXTRA_ITEM_TABLE
         self.multiworld.itempool.extend(self.create_item(name) for name in item_names)
         location_count = len(self.multiworld.get_unfilled_locations(self.player))
         self.multiworld.itempool.extend(
@@ -70,6 +72,8 @@ class LegoPiratesWorld(World):
             classification = ItemClassification.progression
         elif name in CHARACTER_ITEM_TABLE:
             # No rule needs a character without a gating ability.
+            classification = ItemClassification.useful
+        elif name in EXTRA_ITEM_TABLE:
             classification = ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
@@ -131,6 +135,7 @@ class LegoPiratesWorld(World):
         """Each group needs ceil(percentage x size / 100) of its checks; the client must count the same way."""
         groups = []
         for table, percentage in ((MINIKIT_LOCATION_TABLE, self.options.minikit_percentage.value),
+                                  (COMPASS_LOCATION_TABLE, self.options.compass_percentage.value),
                                   (TRUE_PIRATE_LOCATION_TABLE, self.options.true_pirate_percentage.value),
                                   (SHOP_LOCATION_TABLE, self.options.characters_shop_percentage.value),
                                   (EXTRA_LOCATION_TABLE, self.options.extras_shop_percentage.value)):
@@ -145,10 +150,12 @@ class LegoPiratesWorld(World):
             "logic_version": LOGIC_VERSION,
             "goal": self.options.goal.current_key,
             "minikit_percentage": self.options.minikit_percentage.value,
+            "compass_percentage": self.options.compass_percentage.value,
             "true_pirate_percentage": self.options.true_pirate_percentage.value,
             "characters_shop_percentage": self.options.characters_shop_percentage.value,
             "extras_shop_percentage": self.options.extras_shop_percentage.value,
             "open_levels": bool(self.options.open_levels),
+            "randomize_extras": bool(self.options.randomize_extras),
             "starting_levels": list(STARTING_LEVEL_INDICES),
             "level_count": len(LEVELS),
             "total_checks": len(ALL_LOCATION_TABLE),

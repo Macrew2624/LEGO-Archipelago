@@ -13,7 +13,7 @@ from .suit_data import SUITS
 GAME_NAME = "LEGO Batman: The Videogame"
 # Distinct from TCS (1_234_567_000 and up), so both games can share one multiworld.
 BASE_ID = 1_234_667_000
-LOGIC_VERSION = 4  # 2 added the suit unlock checks, 3 the five shop Extras that need no Red Brick, 4 the Hints.
+LOGIC_VERSION = 5  # 2 added the suit unlock checks, 3 the five shop Extras that need no Red Brick, 4 the Hints, 5 randomized Extras.
 
 
 def level_label(index: int) -> str:
@@ -72,8 +72,12 @@ PROGRESSION_CHARACTERS = frozenset(
     name for providers in (*CHARACTER_ABILITY_PROVIDERS, *(p for ps in VEHICLE_ABILITY_PROVIDERS.values() for p in ps))
     for name in providers)
 
+# The Extras, items unless the Randomize Extras option is off. The item id is BASE_ID + 700 + the number their purchase
+# check uses.
+EXTRA_ITEM_TABLE = {f"Extra: {extra[0]}": BASE_ID + 700 + extra[2] for extra in (*RED_BRICK_EXTRAS, *SHOP_EXTRAS)}
+
 ITEM_NAME_TO_ID = {**FILLER_ITEMS, **LEVEL_UNLOCK_ITEM_TABLE, **FREE_PLAY_UNLOCK_ITEM_TABLE, **SUIT_ITEM_TABLE,
-                   **CHARACTER_ITEM_TABLE}
+                   **CHARACTER_ITEM_TABLE, **EXTRA_ITEM_TABLE}
 
 # Locations.
 STORY_LOCATION_TABLE = {f"{label} - Story Completion": BASE_ID + 2_000 + index

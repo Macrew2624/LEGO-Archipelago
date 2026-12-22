@@ -64,6 +64,8 @@ class LegoIndianaJonesWorld(World):
             self.multiworld.push_precollected(self.create_item(name))
         item_names = [name for name in level_unlocks if name not in starting]
         item_names += CHARACTER_ITEM_TABLE
+        if self.options.randomize_extras:
+            item_names += EXTRA_ITEM_TABLE
         self.multiworld.itempool.extend(self.create_item(name) for name in item_names)
         location_count = len(self.multiworld.get_unfilled_locations(self.player))
         self.multiworld.itempool.extend(
@@ -77,6 +79,8 @@ class LegoIndianaJonesWorld(World):
             classification = ItemClassification.progression
         elif name in CHARACTER_ITEM_TABLE:
             # No rule needs a character without a gating ability.
+            classification = ItemClassification.useful
+        elif name in EXTRA_ITEM_TABLE:
             classification = ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
@@ -199,6 +203,7 @@ class LegoIndianaJonesWorld(World):
             "bundle_mode_unlocks": bool(self.options.bundle_mode_unlocks),
             "open_levels": bool(self.options.open_levels),
             "bonus_levels": bool(self.options.bonus_levels),
+            "randomize_extras": bool(self.options.randomize_extras),
             "starting_levels": list(STARTING_LEVEL_INDICES),
             "level_count": len(LEVELS),
             "total_checks": len(self.enabled_location_table()),

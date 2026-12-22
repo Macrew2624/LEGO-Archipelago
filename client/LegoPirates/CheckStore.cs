@@ -22,6 +22,7 @@ internal sealed class CheckStore
         public HashSet<long> Locations { get; set; } = new();
         public HashSet<int> UnlockedLevels { get; set; } = new();
         public HashSet<int> UnlockedCharacterSaveIndices { get; set; } = new();
+        public HashSet<int> UnlockedExtras { get; set; } = new();
         public long PendingStuds { get; set; }
     }
 
@@ -49,6 +50,7 @@ internal sealed class CheckStore
         state.Locations ??= new();
         state.UnlockedLevels ??= new();
         state.UnlockedCharacterSaveIndices ??= new();
+        state.UnlockedExtras ??= new();
         state.NextItemIndex = Math.Max(0, state.NextItemIndex);
         state.PendingStuds = Math.Max(0, state.PendingStuds);
         return state;
@@ -69,6 +71,8 @@ internal sealed class CheckStore
     public IReadOnlyCollection<long> Locations { get { lock (_stateLock) return _state.Locations.ToArray(); } }
     public IReadOnlyCollection<int> UnlockedLevels { get { lock (_stateLock) return _state.UnlockedLevels.ToArray(); } }
     public IReadOnlyCollection<int> UnlockedCharacterSaveIndices { get { lock (_stateLock) return _state.UnlockedCharacterSaveIndices.ToArray(); } }
+    /// <summary>Received Extras, by the save bit of their purchase.</summary>
+    public IReadOnlyCollection<int> UnlockedExtras { get { lock (_stateLock) return _state.UnlockedExtras.ToArray(); } }
     public long PendingStuds { get { lock (_stateLock) return _state.PendingStuds; } }
 
     /// <summary>
@@ -100,6 +104,7 @@ internal sealed class CheckStore
             {
                 case ItemKind.LevelUnlock: state.UnlockedLevels.Add(item.Value); break;
                 case ItemKind.Character: state.UnlockedCharacterSaveIndices.Add(item.Value); break;
+                case ItemKind.Extra: state.UnlockedExtras.Add(item.Value); break;
                 case ItemKind.Studs: state.PendingStuds += item.Value; break;
             }
             state.NextItemIndex = Math.Max(state.NextItemIndex, nextItemIndex);

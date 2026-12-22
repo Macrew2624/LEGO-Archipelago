@@ -3,9 +3,9 @@
 // </auto-generated>
 namespace LegoCloneWars;
 
-internal enum ItemKind { Studs, LevelUnlock, Character }
+internal enum ItemKind { Studs, LevelUnlock, Character, Extra }
 
-/// <summary>An item: its kind and value (stud amount, level index, or character save index).</summary>
+/// <summary>An item: its kind and value (stud amount, level index, character save index, or an Extra's purchase bit).</summary>
 internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);
 
 /// <summary>One level: its index in the save data's area records and the ids of its checks.</summary>
@@ -14,7 +14,7 @@ internal readonly record struct LevelInfo(int Area, long Story, long TrueJedi, l
 internal static class GameData
 {
     public const string GameName = "LEGO Star Wars III: The Clone Wars";
-    public const int LogicVersion = 1;
+    public const int LogicVersion = 3;
     public const int Minikits = 10;
 
     public static readonly LevelInfo[] Levels =
@@ -55,6 +55,57 @@ internal static class GameData
     public static readonly (int Bit, long Location)[] RedBrickChecks = { (0, 1234972100L), (1, 1234972101L), (2, 1234972102L), (3, 1234972103L), (4, 1234972104L), (5, 1234972105L), (6, 1234972106L), (7, 1234972107L), (8, 1234972108L), (9, 1234972109L), (10, 1234972110L), (11, 1234972111L), (12, 1234972112L), (13, 1234972113L), (14, 1234972114L), (15, 1234972115L), (16, 1234972116L), (17, 1234972117L) };
     /// <summary>Checks by bounty hunter mission number.</summary>
     public static readonly (int Mission, long Location)[] MissionChecks = { (0, 1234974000L), (1, 1234974001L), (2, 1234974002L), (3, 1234974003L), (4, 1234974004L), (5, 1234974005L), (6, 1234974006L), (7, 1234974007L), (8, 1234974008L), (9, 1234974009L), (10, 1234974010L), (11, 1234974011L), (12, 1234974012L), (13, 1234974013L), (14, 1234974014L), (15, 1234974015L) };
+
+    /// <summary>Characters given by completing a level: the check and the Levels indices that give it.</summary>
+    public static readonly (long Location, int[] Levels)[] StoryUnlocks =
+    {
+        (1234975188L, new[] { 0, 3, 15 }),
+        (1234975160L, new[] { 1, 5, 12, 17, 18 }),
+        (1234975360L, new[] { 2 }),
+        (1234975154L, new[] { 2 }),
+        (1234975152L, new[] { 2 }),
+        (1234975164L, new[] { 2 }),
+        (1234975191L, new[] { 3, 4, 9, 10, 11, 13 }),
+        (1234975199L, new[] { 3, 8 }),
+        (1234975156L, new[] { 3, 11, 13, 17, 19 }),
+        (1234975389L, new[] { 4, 14 }),
+        (1234975448L, new[] { 4 }),
+        (1234975165L, new[] { 5 }),
+        (1234975159L, new[] { 5 }),
+        (1234975209L, new[] { 6, 7, 19 }),
+        (1234975173L, new[] { 6, 19 }),
+        (1234975259L, new[] { 7 }),
+        (1234975197L, new[] { 7, 16 }),
+        (1234975176L, new[] { 8 }),
+        (1234975203L, new[] { 9, 10 }),
+        (1234975420L, new[] { 9 }),
+        (1234975142L, new[] { 9, 10 }),
+        (1234975362L, new[] { 10 }),
+        (1234975235L, new[] { 11, 12 }),
+        (1234975223L, new[] { 11 }),
+        (1234975138L, new[] { 1, 8, 12, 18 }),
+        (1234975332L, new[] { 13 }),
+        (1234975331L, new[] { 13, 15 }),
+        (1234975195L, new[] { 14 }),
+        (1234975391L, new[] { 14 }),
+        (1234975341L, new[] { 15 }),
+        (1234975198L, new[] { 16 }),
+        (1234975166L, new[] { 16 }),
+        (1234975141L, new[] { 16 }),
+        (1234975163L, new[] { 17 }),
+        (1234975145L, new[] { 17 }),
+        (1234975146L, new[] { 17 }),
+        (1234975239L, new[] { 18 }),
+        (1234975237L, new[] { 18 }),
+        (1234975215L, new[] { 21 }),
+        (1234975367L, new[] { 21 }),
+        (1234975216L, new[] { 21 }),
+        (1234975353L, new[] { 21 }),
+        (1234975347L, new[] { 21 }),
+        (1234975343L, new[] { 21 }),
+        (1234975338L, new[] { 20 }),
+        (1234975505L, new[] { 20 }),
+    };
 
     /// <summary>Checks by planet: the offset of the set of bits, the bit and the check.</summary>
     public static readonly (int Set, int Bit, long Location)[] PlanetChecks =
@@ -109,6 +160,9 @@ internal static class GameData
         (GameState.SeparatistAssaults, 15, 1234973215L),
     };
 
+    /// <summary>The purchase bits of the Extras that are items.</summary>
+    public static readonly int[] ExtraItemBits = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
+
     public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>
     {
         [1234967001L] = new(ItemKind.Studs, 10, "Silver Stud"),
@@ -137,6 +191,24 @@ internal static class GameData
         [1234967119L] = new(ItemKind.LevelUnlock, 19, "Level Unlock: Epilogue - The Zillo Beast"),
         [1234967120L] = new(ItemKind.LevelUnlock, 20, "Level Unlock: Bonus - Castle of Doom"),
         [1234967121L] = new(ItemKind.LevelUnlock, 21, "Level Unlock: Bonus - Hostage Crisis"),
+        [1234967700L] = new(ItemKind.Extra, 0, "Extra: Perfect Deflect"),
+        [1234967701L] = new(ItemKind.Extra, 1, "Extra: Dark Side"),
+        [1234967702L] = new(ItemKind.Extra, 2, "Extra: Fast Build"),
+        [1234967703L] = new(ItemKind.Extra, 3, "Extra: Invincibility"),
+        [1234967704L] = new(ItemKind.Extra, 4, "Extra: Minikit Detector"),
+        [1234967705L] = new(ItemKind.Extra, 5, "Extra: Super Speeders"),
+        [1234967706L] = new(ItemKind.Extra, 6, "Extra: Score x2"),
+        [1234967707L] = new(ItemKind.Extra, 7, "Extra: Score x4"),
+        [1234967708L] = new(ItemKind.Extra, 8, "Extra: Score x6"),
+        [1234967709L] = new(ItemKind.Extra, 9, "Extra: Score x8"),
+        [1234967710L] = new(ItemKind.Extra, 10, "Extra: Score x10"),
+        [1234967711L] = new(ItemKind.Extra, 11, "Extra: Stud Magnet"),
+        [1234967712L] = new(ItemKind.Extra, 12, "Extra: Regenerate Hearts"),
+        [1234967713L] = new(ItemKind.Extra, 13, "Extra: Character Studs"),
+        [1234967714L] = new(ItemKind.Extra, 14, "Extra: Super Saber Cut"),
+        [1234967715L] = new(ItemKind.Extra, 15, "Extra: Dual Wield"),
+        [1234967716L] = new(ItemKind.Extra, 16, "Extra: Glow in the Dark"),
+        [1234967717L] = new(ItemKind.Extra, 17, "Extra: Red Brick Detector"),
         [1234968138L] = new(ItemKind.Character, 138, "Character: Clone Trooper"),
         [1234968141L] = new(ItemKind.Character, 141, "Character: Heavy Weapons Clone Trooper"),
         [1234968142L] = new(ItemKind.Character, 142, "Character: Commander Bly"),
@@ -761,6 +833,52 @@ internal static class GameData
         [1234974013L] = "Bounty Hunter Mission 14 - Commander Ponds",
         [1234974014L] = "Bounty Hunter Mission 15 - Luminara Unduli",
         [1234974015L] = "Bounty Hunter Mission 16 - Eeth Koth",
+        [1234975138L] = "Level Completion - Unlock Clone Trooper",
+        [1234975141L] = "Level Completion - Unlock Heavy Weapons Clone Trooper",
+        [1234975142L] = "Level Completion - Unlock Commander Bly",
+        [1234975145L] = "Level Completion - Unlock Echo",
+        [1234975146L] = "Level Completion - Unlock Fives",
+        [1234975152L] = "Level Completion - Unlock Jek",
+        [1234975154L] = "Level Completion - Unlock Lieutenant Thire",
+        [1234975156L] = "Level Completion - Unlock Captain Rex",
+        [1234975159L] = "Level Completion - Unlock Boil",
+        [1234975160L] = "Level Completion - Unlock Commander Cody",
+        [1234975163L] = "Level Completion - Unlock Hevy",
+        [1234975164L] = "Level Completion - Unlock Rys",
+        [1234975165L] = "Level Completion - Unlock Waxer",
+        [1234975166L] = "Level Completion - Unlock Commander Fil",
+        [1234975173L] = "Level Completion - Unlock Commander Ponds",
+        [1234975176L] = "Level Completion - Unlock Commander Stone",
+        [1234975188L] = "Level Completion - Unlock Padmé Amidala",
+        [1234975191L] = "Level Completion - Unlock Ahsoka",
+        [1234975195L] = "Level Completion - Unlock Plo Koon",
+        [1234975197L] = "Level Completion - Unlock Kit Fisto",
+        [1234975198L] = "Level Completion - Unlock Nahdar Vebb",
+        [1234975199L] = "Level Completion - Unlock Jar Jar Binks",
+        [1234975203L] = "Level Completion - Unlock Aayla Secura",
+        [1234975209L] = "Level Completion - Unlock Mace Windu",
+        [1234975215L] = "Level Completion - Unlock Aurra Sing",
+        [1234975216L] = "Level Completion - Unlock Shahan Alama",
+        [1234975223L] = "Level Completion - Unlock Barriss Offee",
+        [1234975235L] = "Level Completion - Unlock Luminara Unduli",
+        [1234975237L] = "Level Completion - Unlock Eeth Koth",
+        [1234975239L] = "Level Completion - Unlock Adi Gallia",
+        [1234975259L] = "Level Completion - Unlock Ki-Adi-Mundi",
+        [1234975331L] = "Level Completion - Unlock R2-D2",
+        [1234975332L] = "Level Completion - Unlock R3-S6",
+        [1234975338L] = "Level Completion - Unlock MagnaGuard",
+        [1234975341L] = "Level Completion - Unlock C-3PO",
+        [1234975343L] = "Level Completion - Unlock Commando Droid",
+        [1234975347L] = "Level Completion - Unlock IG-86",
+        [1234975353L] = "Level Completion - Unlock HELIOS-3D",
+        [1234975360L] = "Level Completion - Unlock Yoda",
+        [1234975362L] = "Level Completion - Unlock Wag Too",
+        [1234975367L] = "Level Completion - Unlock Robonino",
+        [1234975389L] = "Level Completion - Unlock Anakin's Jedi Starfighter",
+        [1234975391L] = "Level Completion - Unlock Plo Koon's Jedi Starfighter",
+        [1234975420L] = "Level Completion - Unlock Republic Gunship",
+        [1234975448L] = "Level Completion - Unlock V-19 Torrent Starfighter",
+        [1234975505L] = "Level Completion - Unlock MagnaGuard Starfighter",
     };
 
     // Location groups the goal counts; the world counts the same groups.

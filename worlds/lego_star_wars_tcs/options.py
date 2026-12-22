@@ -95,7 +95,7 @@ class GoldBrickPurchases(DefaultOnToggle):
     display_name = "Gold Brick Purchases"
 
 
-class RandomizeExtras(Toggle):
+class RandomizeExtras(DefaultOnToggle):
     """Shuffle the 44 Extras (Score multipliers, Super Gonk, Stud Magnet...) into the item pool. Buying
     one in the Extras shop is still a check, but the Extra itself only works once its item arrives."""
     display_name = "Randomize Extras"

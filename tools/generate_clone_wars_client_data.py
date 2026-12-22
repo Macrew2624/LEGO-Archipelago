@@ -24,11 +24,14 @@ def main() -> None:
               for index, name in enumerate(n.LEVEL_UNLOCK_NAMES)]
     items += [(n.CHARACTER_ITEM_TABLE[n.unlock_item_name(entry)], "Character", entry[1], n.unlock_item_name(entry))
               for entry in n.RANDOMIZED]
+    extra_item_bits = {extra[0]: extra[2] for extra in n.EXTRAS}
+    items += [(n.EXTRA_ITEM_TABLE[f"Extra: {name}"], "Extra", bit, f"Extra: {name}") for name, bit in extra_item_bits.items()]
     assert len(items) == len(n.ITEM_NAME_TO_ID)
 
     level_rows = [(level[3], *(loc[f"{label} - {check}"] for check in ("Story Completion", "True Jedi", "Minikit 1")))
                   for label, level in zip(n.LEVEL_LABELS, n.LEVELS)]
     purchases = [(entry[1], loc[f"Purchase {entry[2]}"]) for entry in n.SOLD]
+    story_unlocks = [(loc[f"Level Completion - Unlock {entry[2]}"], entry[6]) for entry in n.STORY_UNLOCK_ENTRIES]
     extras = [(extra[2], loc[f"Purchase Extra: {extra[0]}"]) for extra in n.EXTRAS]
     bricks = [(extra[2], loc[f"Hub - Red Brick ({extra[0]})"]) for extra in n.EXTRAS]
     planet_sets = [("SpaceMissions", n.SPACE_MISSION_LOCATION_TABLE),
@@ -40,6 +43,7 @@ def main() -> None:
     detected = [code for _area, story, jedi, kit in level_rows for code in (story, jedi, *range(kit, kit + n.MINIKITS))]
     detected += [code for pairs in (purchases, extras, bricks, missions) for _bit, code in pairs]
     detected += [code for _name, _bit, code in planets]
+    detected += [code for code, _levels in story_unlocks]
     assert sorted(detected) == sorted(loc.values())
 
     lines = [
@@ -48,9 +52,9 @@ def main() -> None:
         "// </auto-generated>",
         "namespace LegoCloneWars;",
         "",
-        "internal enum ItemKind { Studs, LevelUnlock, Character }",
+        "internal enum ItemKind { Studs, LevelUnlock, Character, Extra }",
         "",
-        "/// <summary>An item: its kind and value (stud amount, level index, or character save index).</summary>",
+        "/// <summary>An item: its kind and value (stud amount, level index, character save index, or an Extra's purchase bit).</summary>",
         "internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);",
         "",
         "/// <summary>One level: its index in the save data's area records and the ids of its checks.</summary>",
@@ -83,11 +87,20 @@ def main() -> None:
         "    /// <summary>Checks by bounty hunter mission number.</summary>",
         f"    public static readonly (int Mission, long Location)[] MissionChecks = {cs_pairs(missions)};",
         "",
+        "    /// <summary>Characters given by completing a level: the check and the Levels indices that give it.</summary>",
+        "    public static readonly (long Location, int[] Levels)[] StoryUnlocks =",
+        "    {",
+        *[f"        ({code}L, new[] {{ {', '.join(map(str, levels))} }})," for code, levels in story_unlocks],
+        "    };",
+        "",
         "    /// <summary>Checks by planet: the offset of the set of bits, the bit and the check.</summary>",
         "    public static readonly (int Set, int Bit, long Location)[] PlanetChecks =",
         "    {",
         *[f"        (GameState.{name}, {bit}, {code}L)," for name, bit, code in planets],
         "    };",
+        "",
+        "    /// <summary>The purchase bits of the Extras that are items.</summary>",
+        "    public static readonly int[] ExtraItemBits = { " + ", ".join(map(str, sorted(extra_item_bits.values()))) + " };",
         "",
         "    public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>",
         "    {",

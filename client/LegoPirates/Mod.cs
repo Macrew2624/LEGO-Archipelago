@@ -176,12 +176,13 @@ public class Mod : ModBase // <= Do not Remove.
             _checkStore.UnlockedLevels.ToHashSet(),
             _checkStore.UnlockedCharacterSaveIndices.ToHashSet(),
             _checkStore.Locations.ToHashSet(),
-            _checkStore.PendingStuds);
+            _checkStore.PendingStuds,
+            _slotOptions.RandomizeExtras ? _checkStore.UnlockedExtras.ToHashSet() : null);
     }
 
     private void LogReceivedState() =>
         Log($"Received so far: {_checkStore.UnlockedLevels.Count} Level Unlocks, " +
-            $"{_checkStore.UnlockedCharacterSaveIndices.Count} characters, {_checkStore.PendingStuds} Studs waiting.");
+            $"{_checkStore.UnlockedCharacterSaveIndices.Count} characters, {_checkStore.UnlockedExtras.Count} Extras, {_checkStore.PendingStuds} Studs waiting.");
 
     /// <summary>Saves a found check and sends it when connected.</summary>
     internal async Task ReportLocationCheckAsync(long locationId, CancellationToken cancellationToken = default)
@@ -221,6 +222,7 @@ public class Mod : ModBase // <= Do not Remove.
             SlotOptions.StoryLevelsGoal => GameData.StoryLocations.All(reported.Contains),
             SlotOptions.PercentagesGoal =>
                 Count(reported, GameData.MinikitLocations) >= Needed(options.MinikitPercentage, GameData.MinikitLocations.Length) &&
+                Count(reported, GameData.CompassLocations) >= Needed(options.CompassPercentage, GameData.CompassLocations.Length) &&
                 Count(reported, GameData.TruePirateLocations) >= Needed(options.TruePiratePercentage, GameData.TruePirateLocations.Length) &&
                 Count(reported, GameData.ShopLocations) >= Needed(options.CharactersShopPercentage, GameData.ShopLocations.Length) &&
                 Count(reported, GameData.ExtraLocations) >= Needed(options.ExtrasShopPercentage, GameData.ExtraLocations.Length),

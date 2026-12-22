@@ -30,6 +30,8 @@ still untested in the game.
 - The eight special **suits**: Batman's Heat Protection, Glide, Demolition and Sonic Suits, and Robin's
   Water, Technology, Magnet and Attract Suits.
 - Every **character and vehicle** except Batman and Robin.
+- Every **Extra** (35), unless Randomize Extras is off. Buying one is still a check, but the pause menu only
+  offers it once you receive it. An Extra you receive works without buying it.
 - Studs fill the remaining slots.
 
 ## Logic
@@ -44,6 +46,6 @@ Level Unlock.
 ## Options
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (Minikits, True Hero,
-Characters shop, Extras), Bundle Mode Unlocks, Open Levels (every level open in Story and Free Play
+Characters shop, Extras), Bundle Mode Unlocks, Randomize Extras (on by default), Open Levels (every level open in Story and Free Play
 from the start), Bonus Levels and Hint Purchases. They work the same way as in the TCS
 world.

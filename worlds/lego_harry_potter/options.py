@@ -55,6 +55,12 @@ class BonusLevels(DefaultOnToggle):
     display_name = "Bonus Levels"
 
 
+class RandomizeExtras(DefaultOnToggle):
+    """Shuffle the 24 Extras into the item pool. Buying one is still a check, but the Extra itself only works once its
+    item arrives."""
+    display_name = "Randomize Extras"
+
+
 @dataclass
 class LegoHarryPotterOptions(PerGameCommonOptions):
     goal: Goal
@@ -64,3 +70,4 @@ class LegoHarryPotterOptions(PerGameCommonOptions):
     extras_shop_percentage: ExtrasShopPercentage
     open_levels: OpenLevels
     bonus_levels: BonusLevels
+    randomize_extras: RandomizeExtras

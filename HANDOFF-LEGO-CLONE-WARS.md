@@ -5,9 +5,12 @@ Last updated 2026-12-22. The world generates, and the client builds and is insta
 
 ## Tested
 
-- 54 seeds generated without a failure: 20 with default options, 8 Story Levels, 14 random Percentages, 7 Open Levels,
-  and 5 alongside the other four LEGO worlds. 469 checks.
-- The client's detection code on a simulated save (10,799 assertions, no failures). Each save flag gave exactly its own
+- 28 seeds after the 46 level-given characters became checks (logic version 2): 6 each with default options, Story Levels,
+  random Percentages and Open Levels, and 4 alongside the other five LEGO worlds. No failures. 515 checks. Before that, 54 seeds: 20 with default options, 8 Story Levels, 14 random Percentages, 7 Open Levels,
+  and 5 alongside the other four LEGO worlds.
+- The level-given character checks on a simulated save (219 cases): sent by any level that gives the character, held back
+  without its Level Unlock, and not sent by the game's own unlock bit. Everything set at once gave all 515 checks.
+- Before that, the client's detection code on a simulated save (10,799 assertions, no failures). Each save flag gave exactly its own
   check, and level checks waited for their Level Unlock. Items changed only their own bytes. Nothing happened on the title
   screen, while loading or without a session. The simulation follows the layout below, so it cannot show that the layout
   itself is right.
@@ -17,6 +20,25 @@ Last updated 2026-12-22. The world generates, and the client builds and is insta
 
 The layout comes from the running game's code, read-only at the title screen. There the level list, planets, Extras and
 the 153 characters and their prices matched the generated data.
+
+## Extras as items (2026-12-22)
+
+`randomize_extras`, on by default, makes the 18 Extras items (id base + 700). Buying one stays a check. The save's bits stay
+as the game sets them, so the shop, the checks and the game's own completion are unaffected.
+
+**Not tested in game.** Tested: the client's logic on simulated memory (2,701 assertions), the patched addresses
+against the game's code, and seeds with the option on and off, alone and with all six games.
+To test: receive an Extra without buying it and switch it on; then buy it; then buy one that was not received and check
+that the pause menu does not offer it.
+
+How it works (`ExtrasMenuPatch` in `GameState.cs`): the pause menu finds the bits of the Extras to offer (save `0x6210`)
+through the pointer at `0xFBC1CC`. The client changes the menu's own reads of that pointer, in memory only, to a set it keeps with the
+received Extras. It also switches off any Extra that was not received, at every poll. If the code is not the expected one, nothing is
+patched, the log says so, and Extras work as in the normal game.
+
+List positions equal the bought bits.
+List of Extras: `[0xE6E0BC]` leads to the records' address, their count and the active flags. A record is 24 bytes, switched on at +`0x13`, active flags at list +`0x10`.
+Menu functions: choose around `0x8EEFBD`, list around `0x8EFE9A`. Read from a copy of the running game's image.
 
 ## Not tested in game
 
@@ -36,17 +58,19 @@ It follows `lego_harry_potter`. Choices made without asking the owner, so change
 
 - **Level Unlocks hold back checks; they don't lock levels**, so that a save can't be stranded.
 - The Prologue and the six Ventress levels start open.
-- Characters given by completing a level are items but have no purchase check, as they are never sold. Cad Bane and
-  Count Dooku are the exceptions: they go on sale after the Prologue. If their bonus level gives them first, that counts
-  as the purchase.
+- **Everything that counts towards 100% is a check** (the owner's rule, 2026-12-22). So the 46 characters and vehicles
+  given by completing a level each have a check, "Level Completion - Unlock X", as in Batman and Indiana Jones. It is sent
+  once any level that gives X is complete and has its Level Unlock. It is outside the Percentages goal, as in Batman.
+- Cad Bane and Count Dooku have a purchase check instead: they go on sale after the Prologue. If their bonus level gives
+  them first, that counts as the purchase.
 - Anakin and Obi-Wan are never items. The client keeps them playable, as a new game does not always start with both.
 - Savage Opress (preorder) and characters that count for nothing are left as in the normal game.
 - Every collectible needs one character for each of 14 abilities, as the files don't say which puzzle needs what.
 - Bounty hunter missions need their target's level and all abilities.
 
 The game's completion counter adds up to 478 points: levels 242, characters 154, Extras 18, bounty hunter missions 16,
-planets 48. Its Gold Bricks add up to 130. Everything counted is a check, except that characters given by a level are
-covered by that level's check. It counts 154 characters because Obi-Wan is listed twice.
+planets 48. Its Gold Bricks add up to 130. Everything counted is a check, except
+Anakin and Obi-Wan, who are always unlocked. It counts 154 characters because Obi-Wan is listed twice.
 
 ## Facts about the install
 

@@ -26,6 +26,25 @@ It follows LEGO Batman's design. Choices made without asking the owner, so chang
 
 There are no Hint checks: the game's shop Hints table has 0 entries.
 
+## Extras as items (2026-12-22)
+
+`randomize_extras`, on by default, makes the 24 Extras items (id base + 700). Buying one stays a check. The save's bits stay
+as the game sets them, so the shop, the checks and the game's own completion are unaffected.
+
+**Not tested in game.** Tested: the client's logic on simulated memory (2,701 assertions), the patched addresses
+against the game's code, and seeds with the option on and off, alone and with all six games.
+To test: receive an Extra without buying it and switch it on; then buy it; then buy one that was not received and check
+that the pause menu does not offer it.
+
+How it works (`ExtrasMenuPatch` in `GameState.cs`): the pause menu finds the bits of the Extras to offer (save `0x9D4C`)
+through the pointer at `0xACC2B8`. The client changes the menu's own reads of that pointer, in memory only, to a set it keeps with the
+received Extras. It also switches off any Extra that was not received, at every poll. If the code is not the expected one, nothing is
+patched, the log says so, and Extras work as in the normal game.
+
+Position 0 is Adaptive Difficulty, so positions 1-24 equal the purchase bits.
+List of Extras: `[0x9353F4]` leads to the records' address, their count and the active flags. A record is 24 bytes, switched on at +`0x14`, active flags (32 bits) at list +`0xC`.
+Menu functions: choose `0x5DCAC0`, list around `0x5DCBF0`. Read from `build-output/indy-probe/LEGOIndy-memory.exe`, a copy of the running game's image.
+
 ## Facts about the install
 
 - `D:\SteamLibrary\steamapps\common\LEGO Indiana Jones The Original Adventures`, `.DAT` contents already extracted.

@@ -25,6 +25,26 @@ sent Story, suit unlock, True Hero, Minikit and vehicle unlock checks, and the i
 | Receiving Free Play and characters | **Not tested through the client.** The same bytes were changed by hand and the game reacted. |
 | Goal reporting | **Not tested.** |
 
+### Extras as items (2026-12-22)
+
+`randomize_extras`, on by default, makes the 35 Extras items (id base + 700). Buying one stays a check. The save's bits stay
+as the game sets them, so the shop, the checks and the game's own completion are unaffected.
+
+**Not tested in game.** Tested: the client's logic on simulated memory (2,701 assertions), the patched addresses
+against the game's code, and seeds with the option on and off, alone and with all six games.
+To test: receive an Extra without buying it and switch it on; then buy it; then buy one that was not received and check
+that the pause menu does not offer it.
+
+How it works (`ExtrasMenuPatch` in `GameState.cs`): the pause menu finds the bits of the Extras to offer (save `0x9BE0`)
+through the pointer at `0xABE2C0`. The client changes the menu's own reads of that pointer, in memory only, to a set it keeps with the
+received Extras. It also switches off any Extra that was not received, at every poll. If the code is not the expected one, nothing is
+patched, the log says so, and Extras work as in the normal game.
+
+Purchase bits and list positions differ: bits 0-19 are positions 1-20 and bits 128-142 (`0x9BD0`) are 21-35. Position 0 is Adaptive Difficulty.
+A saved purchase confirmed it: bit 129 and position 22 were both set.
+List of Extras: `[0x960AF4]` leads to the records' address, their count and the active flags. A record is 28 bytes, switched on at +`0x18`, active flags at list +`0x10`.
+Menu functions: choose `0x5CEEB0`, list `0x5CF0A0`. Read from the exe on disk, which is not encrypted.
+
 ### Fixed 2026-12-22: lost Story character checks
 
 "Level Completion - Unlock X" was lost if X's item arrived first, because the client watched X's unlock byte.
@@ -168,7 +188,7 @@ The Batman client, suit unlock checks and relaxed villain level rule are on `mai
   - In Free Play, suits are only available once their item arrives.
   - Whether the shop sells villain entries only in Arkham is also unknown.
 - **Not done:**
-  - Randomized Extras as items.
+  - (Done 2026-12-22: randomized Extras as items, see "Extras as items".)
   - (Done 2026-12-22: Silhouettes, Beep Beep, Ice Rink, Disguise and Extra Toggle are checks.)
   - Two suit upgrades with no Red Brick (Heat Aura, More Batarang Damage).
 

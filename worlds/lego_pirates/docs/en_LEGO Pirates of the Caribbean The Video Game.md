@@ -15,6 +15,8 @@ other LEGO games here. The game client is a Reloaded-II mod that has not been te
 
 - One **Level Unlock** for each of the 20 levels. The five levels of the first film are open from the start.
 - Every **character** except Captain Jack Sparrow and Will Turner, who are always unlocked.
+- Every **Extra** (20), unless Randomize Extras is off. Buying one is still a check, but the pause menu only
+  offers it once you receive it. An Extra you receive works without buying it.
 - Studs fill the remaining slots.
 
 ## How Level Unlocks work
@@ -41,5 +43,5 @@ takes 84 Gold Bricks.
 
 ## Options
 
-Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (minikits, True Pirate, Characters shop,
-Extras) and Open Levels.
+Goal (All Checks, Story Levels, Percentages), the five Percentages sliders (minikits, compass items, True Pirate,
+Characters shop, Extras), Randomize Extras (on by default) and Open Levels.

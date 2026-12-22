@@ -52,7 +52,6 @@ def main() -> None:
     for entry in n.RANDOMIZED:
         name = n.unlock_item_name(entry)
         item_rows.append((n.CHARACTER_ITEM_TABLE[name], "Vehicle" if entry[3] else "Character", entry[1], name))
-    assert len(item_rows) == len(n.ITEM_NAME_TO_ID)
 
     loc = n.ALL_LOCATION_TABLE
     extra_index = {extra_id: table_index for _name, extra_id, table_index, _area in n.RED_BRICK_EXTRAS}
@@ -69,6 +68,11 @@ def main() -> None:
         else:
             extra_bits.append(len(n.SHOP_EXTRAS) + villain_count)
             villain_count += 1
+    extra_by_id = {extra_id: name for name, extra_id, _table_index, _area in n.RED_BRICK_EXTRAS}
+    extra_item_bits = {extra_by_id[level[7]]: bit for level, bit in zip(n.LEVELS, extra_bits)}
+    extra_item_bits.update({extra[0]: bit for bit, extra in enumerate(n.SHOP_EXTRAS)})
+    item_rows += [(n.EXTRA_ITEM_TABLE[f"Extra: {name}"], "Extra", bit, f"Extra: {name}") for name, bit in extra_item_bits.items()]
+    assert len(item_rows) == len(n.ITEM_NAME_TO_ID)
     level_rows = []
     for index, label in enumerate(n.LEVEL_LABELS):
         level = n.LEVELS[index]
@@ -96,9 +100,9 @@ def main() -> None:
         "// </auto-generated>",
         "namespace LegoBatman;",
         "",
-        "internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Suit, Character, Vehicle }",
+        "internal enum ItemKind { Studs, LevelUnlock, FreePlayUnlock, Suit, Character, Vehicle, Extra }",
         "",
-        "/// <summary>An item: its kind and value (stud amount, level index, suit index, or character save index).</summary>",
+        "/// <summary>An item: its kind and value (stud amount, level index, suit index, character save index, or an Extra's purchase bit).</summary>",
         "internal readonly record struct ItemInfo(ItemKind Kind, int Value, string Name);",
         "",
         "/// <summary>One story level: its AREAS.TXT index, the ids of its checks (0 when it has none), and the save bits",
@@ -155,6 +159,9 @@ def main() -> None:
         "    /// <summary>CHARS.TXT save indices of every character and vehicle that is an item.</summary>",
         "    public static readonly int[] RandomizedSaveIndices = { " + ", ".join(map(str, randomized_save_indices)) + " };",
         f"    public const int SuitCount = {len(n.SUIT_NAMES)};",
+        "",
+        "    /// <summary>The purchase bits of the Extras that are items.</summary>",
+        "    public static readonly int[] ExtraItemBits = { " + ", ".join(map(str, sorted(extra_item_bits.values()))) + " };",
         "",
         "    public static readonly IReadOnlyDictionary<long, ItemInfo> Items = new Dictionary<long, ItemInfo>",
         "    {",
