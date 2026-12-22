@@ -16,12 +16,12 @@ WORLD = ROOT / "worlds" / "lego_batman"
 OUTPUT = ROOT / "client" / "LegoBatman" / "GameData.cs"
 
 
-def load_names():
+def load_names(world: pathlib.Path = WORLD):
     """Imports names.py as part of a stand-in package, so the world's Archipelago-only __init__ never runs."""
-    package = types.ModuleType("lego_batman_world")
-    package.__path__ = [str(WORLD)]
+    package = types.ModuleType(f"{world.name}_world")
+    package.__path__ = [str(world)]
     sys.modules[package.__name__] = package
-    spec = importlib.util.spec_from_file_location(f"{package.__name__}.names", WORLD / "names.py")
+    spec = importlib.util.spec_from_file_location(f"{package.__name__}.names", world / "names.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -79,7 +79,7 @@ def main() -> None:
                            extra_index[level[7]],
                            citizen_levels.index(index) if index in citizen_levels else -1, extra_bits[index]))
     # Shop bits follow the order of the sale entries sorted by COLLECTION.TXT index.
-    shop_rows = sorted(((entry[7], loc[f"Purchase {entry[2]}"]) for entry in n.SHOP_ENTRIES))
+    shop_entries = sorted(n.SHOP_ENTRIES, key=lambda entry: entry[7])
     story_unlock_rows = [
         (loc[f"Level Completion - Unlock {entry[2]}"],
          [loc[f"{n.LEVEL_LABELS[index]} - Story Completion"] for index in n.STORY_UNLOCK_LEVELS[entry[0]]])
@@ -124,7 +124,12 @@ def main() -> None:
         "    };",
         "",
         "    /// <summary>Characters shop location ids, in the order of the game's shop bought bits.</summary>",
-        f"    public static readonly long[] ShopLocationsByBit = {cs_long_array(location for _c, location in shop_rows)};",
+        "    public static readonly long[] ShopLocationsByBit = "
+        f"{cs_long_array(loc[f'Purchase {entry[2]}'] for entry in shop_entries)};",
+        "",
+        "    /// <summary>CHARS.TXT save indices of the characters and vehicles sold, in the same order.</summary>",
+        "    public static readonly int[] ShopSaveIndicesByBit = { "
+        + ", ".join(str(entry[1]) for entry in shop_entries) + " };",
         "",
         "    /// <summary>Purchase location ids of the Extras that need no Red Brick, in the order of their bought bits.</summary>",
         "    public static readonly long[] ShopExtraLocationsByBit = "

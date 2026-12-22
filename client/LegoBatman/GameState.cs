@@ -48,6 +48,16 @@ internal static class GameState
     private const ushort BaseSuitBits = 0b0000_0000_0010_0001;
     private static int SuitBit(int suit) => suit < 4 ? suit + 1 : suit + 2;
 
+    // Not 0 while any part of the shop is open.
+    private const int ShopOpenFlag = ImageBase + 0x5CCD14;
+
+    // While building the shop's list, the game marks every unlocked character as bought. This jump skips that for
+    // locked ones (je +0x4D); making it unconditional (jmp +0x4D) leaves the bought bits to real purchases.
+    private const int MarkUnlockedAsBoughtJump = 0x004E7406;
+    private static readonly byte[] OriginalJump = { 0x74, 0x4D };
+    private static readonly byte[] PatchedJump = { 0xEB, 0x4D };
+    private const uint PageExecuteReadWrite = 0x40;
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -55,6 +65,12 @@ internal static class GameState
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool WriteProcessMemory(IntPtr process, IntPtr address, byte[] buffer, nuint size, out nuint written);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool VirtualProtect(IntPtr address, nuint size, uint protection, out uint oldProtection);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool FlushInstructionCache(IntPtr process, IntPtr address, nuint size);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
@@ -76,17 +92,26 @@ internal static class GameState
             return;
         }
         string? lastError = null;
+        // Null until the first poll with a prepared session: without one, the game is left as it is.
+        bool? purchasesAreReal = null;
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
+                if (purchasesAreReal is null && getState() is not null)
+                {
+                    purchasesAreReal = TryStopFreePurchaseMarks(MarkUnlockedAsBoughtJump);
+                    logger.WriteLine(purchasesAreReal.Value
+                        ? "[LegoBatman] The shop no longer marks received characters as bought."
+                        : "[LegoBatman] Could not change the shop code; character purchases will not be sent as checks.");
+                }
                 if (getState() is { } state && TryFindSaveBlock(out var block))
                 {
-                    await ReportChecksAsync(block, state, reportLocation);
+                    await ReportChecksAsync(block, state, purchasesAreReal == true, reportLocation);
                     // Read the state again: reporting may have taken a while, and checks found meanwhile are
                     // in the store now, so they count as completed below.
                     if (getState() is { } current)
-                        await ApplyItemsAsync(block, current, studsPaid);
+                        await ApplyItemsAsync(block, current, IsShopOpen(), studsPaid);
                 }
                 lastError = null;
             }
@@ -116,7 +141,7 @@ internal static class GameState
         return characters[0] == CharacterUnlocked && characters[1] == CharacterUnlocked;
     }
 
-    private static async Task ReportChecksAsync(int block, ReceivedState state, Func<long, Task> report)
+    private static async Task ReportChecksAsync(int block, ReceivedState state, bool purchasesAreReal, Func<long, Task> report)
     {
         var data = Read(block + LevelRecords, SaveEnd - LevelRecords);
         byte At(int offset) => data[offset - LevelRecords];
@@ -145,7 +170,7 @@ internal static class GameState
             if (Bit(ExtraBoughtBits, bit)) await Report(GameData.ShopExtraLocationsByBit[bit]);
         foreach (var (bit, location) in GameData.Hints)
             if (Bit(HintBoughtBits, bit)) await Report(location);
-        for (var bit = 0; bit < GameData.ShopLocationsByBit.Length; bit++)
+        for (var bit = 0; purchasesAreReal && bit < GameData.ShopLocationsByBit.Length; bit++)
             if (Bit(ShopBoughtBits, bit)) await Report(GameData.ShopLocationsByBit[bit]);
         // From the saved Story checks, not the unlock's own byte or bit: that is already set when the
         // item came first, and suit bits are held to the received suits. A Story check found in this poll counts from the next one.
@@ -156,7 +181,7 @@ internal static class GameState
             if (At(LevelRecords + area * LevelRecordSize + StoryComplete) != 0) await Report(location);
     }
 
-    private static async Task ApplyItemsAsync(int block, ReceivedState state, Func<long, Task> studsPaid)
+    private static async Task ApplyItemsAsync(int block, ReceivedState state, bool shopOpen, Func<long, Task> studsPaid)
     {
         for (var index = 0; index < GameData.Levels.Length; index++)
         {
@@ -174,9 +199,19 @@ internal static class GameState
         var currentSuits = BitConverter.ToUInt16(Read(block + SuitBits, 2));
         if (currentSuits != suits) Write(block + SuitBits, BitConverter.GetBytes(suits));
 
+        // The game refuses to sell a character that is already unlocked, so while the shop is open, received
+        // characters that were not bought yet are locked. They come back when the shop closes.
+        var bought = Read(block + ShopBoughtBits, (GameData.ShopSaveIndicesByBit.Length + 7) / 8);
         foreach (var saveIndex in GameData.RandomizedSaveIndices)
-            SetByte(block + CharacterStates + saveIndex,
-                state.CharacterSaveIndices.Contains(saveIndex) ? CharacterUnlocked : (byte)0);
+        {
+            var unlocked = state.CharacterSaveIndices.Contains(saveIndex);
+            if (unlocked && shopOpen)
+            {
+                var bit = Array.IndexOf(GameData.ShopSaveIndicesByBit, saveIndex);
+                unlocked = bit < 0 || (bought[bit / 8] & (1 << (bit % 8))) != 0;
+            }
+            SetByte(block + CharacterStates + saveIndex, unlocked ? CharacterUnlocked : (byte)0);
+        }
 
         if (state.PendingStuds > 0)
         {
@@ -188,6 +223,26 @@ internal static class GameState
                 await studsPaid(paid);
             }
         }
+    }
+
+    private static bool IsShopOpen() => BitConverter.ToInt32(Read(ShopOpenFlag, 4)) != 0;
+
+    /// <summary>
+    /// Changes the jump in memory only, never in the game's files. Returns false, changing nothing, when the
+    /// expected instruction is not there.
+    /// </summary>
+    private static bool TryStopFreePurchaseMarks(int address)
+    {
+        var current = Read(address, OriginalJump.Length);
+        if (current.SequenceEqual(PatchedJump)) return true;
+        if (!current.SequenceEqual(OriginalJump)) return false;
+        var pointer = new IntPtr(address);
+        var size = (nuint)PatchedJump.Length;
+        if (!VirtualProtect(pointer, size, PageExecuteReadWrite, out var oldProtection)) return false;
+        try { Write(address, PatchedJump); }
+        finally { VirtualProtect(pointer, size, oldProtection, out _); }
+        FlushInstructionCache(GetCurrentProcess(), pointer, size);
+        return true;
     }
 
     private static void SetByte(int address, byte value)

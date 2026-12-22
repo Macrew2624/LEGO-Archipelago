@@ -58,6 +58,18 @@ don't have these checks, and the client counts only the Extras the seed has. Six
 detection passed on a fake save block; not tried in game. The code at `0x4EE6C0` (probably cheat codes) also sets
 the bought bit and the Red Brick, so entering an Extra's cheat code would likely send its checks.
 
+### Changed 2026-12-22: character purchases need a real purchase
+
+While building the shop list (`0x4E73FB`), the game sets the bought bit of each unlocked character, so received
+characters sent their purchase check for free. The client now changes the `je` at `0x4E7406` (`74 4D`) to `jmp` (`EB 4D`), in memory
+only and only after connecting. If the original bytes are not there it changes nothing and sends no character purchases.
+The game also refuses to sell an unlocked character (`0x4E8484`), so while the shop is open (int at
+`0x9CCD14`, set at `0x49F7A6`, cleared at `0x4B4ABD`) received, unbought characters are locked, as in Indiana Jones.
+
+World, ids and logic are unchanged (the checks were removed and restored the same day, never committed), so older seeds
+still work. Marks the game already set in an existing save still count. **Not tested in game**: tested on simulated
+save data and on a copy of the instruction from the exe.
+
 ### Added 2026-12-22: 40 Hints (logic version 4), and what 100% needs
 
 The game's own completion counter (`0x434630`) adds up to 486 points: levels 336 (Story 6, all Minikits 2, True
@@ -86,8 +98,8 @@ default (760 checks). With it on, TCS covers everything that counter reads.
 
 ### Behaviour to know about
 
-- **Shop:** opening the character shop marks every unlocked character as bought, so a received character also
-  sends its shop check. The owner accepted this.
+- **Shop:** opening the character shop marks every unlocked character as bought, unless
+  the client has stopped it (see "Character purchases need a real purchase").
 - **Save safety:** progress in a save loaded before connecting to a new seed is sent as checks. Always start a
   new game. The client only touches the game after it has connected in that launch.
 - **Story completion is hidden** until the level's Free Play Unlock arrives, because that byte opens Free Play.
@@ -224,9 +236,10 @@ Ground rules the owner set:
   availability, character unlock bytes, mode flags), and hides a chapter's completion flag until its mode
   unlock arrives. That last trick has knock-on effects: TCS shop entries and Gold Brick doors read the
   same flag, and the logic has to account for that (`has_counted_story_completion` in the TCS world).
-- **Shops:** a vanilla purchase flag is the check; the item is applied separately. While the shop cursor
-  is on an item that's been received but not bought, it's shown as locked so it can still be bought. See
-  `EnforcePlayableUnlocks` and `EnforceExtraUnlocks`.
+- **Shops:** a vanilla purchase flag is the check; the item is applied separately. While the character
+  shop is open, every character that's been received but not bought is shown as locked so it can still be bought
+  (changed 2026-12-22 to match Indiana Jones; before, only the one under the cursor. Not tested in game). Extras
+  still lock only the one under the cursor. See `EnforcePlayableUnlocks` and `EnforceExtraUnlocks`.
 
 ## Loose ends left in TCS (not blocking Batman)
 
@@ -273,7 +286,7 @@ game restart. Copy contents match from offset 0x2030 to the end (0x9E48). Offset
 - `0x9BA8`: Hint bought bits, by shop position. 3-42 are checks, 0-2 are free, 43-53 are sold only at 100%.
 - `0x9BB0`: Characters shop bought bits. Bit = position of the entry among the 53 shop entries sorted by
   COLLECTION.TXT index (Freeze Girl 19, Riddler Goon 21). Opening the shop sets the bit of every character
-  whose unlock byte is 3. So a received character counts as bought; the owner accepted this.
+  whose unlock byte is 3. The client now stops that.
 - `0x9BD0`: hero levels' Red Brick Extras bought, bits 0-14 in level order.
 - `0x9BC0`: the other Extras list. Bits 0-4 are the five Extras that need no Red Brick (`SHOP_EXTRAS`); bits 5-19 are
   the villain levels' Red Brick Extras in level order.

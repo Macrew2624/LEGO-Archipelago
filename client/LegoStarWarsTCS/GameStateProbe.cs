@@ -44,7 +44,6 @@ internal static class GameStateProbe
     private const int IndyTrailerWatchedAddress = 0x0086E4E5;
     private const int AnakinsFlightSaveDataAddress = 0x0086E3AC;
     private const int ActiveShopTypeAddress = 0x008801AC;
-    private const int CharacterShopActiveIndexAddress = 0x0087BDF8;
     private const byte CantinaShopGameState = 8;
     private const byte CharactersShopType = 1;
     private const byte ExtrasShopType = 2;
@@ -694,24 +693,24 @@ internal static class GameStateProbe
     {
         EnsureSupportedProcess();
         var unlocked = unlockedPlayableItems as HashSet<int> ?? new HashSet<int>(unlockedPlayableItems);
-        int? shopTemporarilyLockedSaveIndex = null;
+        // The shop will not sell a character that is already unlocked, so while the character shop is open every
+        // received character that was not bought yet is locked. They come back when the shop closes.
         if (gameState == CantinaShopGameState && ReadByte(ActiveShopTypeAddress) == CharactersShopType)
-        {
-            var activeSlot = ReadByte(CharacterShopActiveIndexAddress);
-            if (activeSlot < ShopSlotPlayableSaveIndices.Length)
-            {
-                var purchaseFlags = ReadByte(CharacterShopPurchaseFlags + activeSlot / 8);
-                if ((purchaseFlags & (1 << (activeSlot % 8))) == 0)
-                    shopTemporarilyLockedSaveIndex = ShopSlotPlayableSaveIndices[activeSlot];
-            }
-        }
+            unlocked = WithoutUnboughtShopCharacters(unlocked, Read(CharacterShopPurchaseFlags, CharacterShopPurchaseFlagBytes));
         foreach (var characterIndex in RandomizedPlayableSaveIndices)
         {
             var address = UnlockedCharacters + characterIndex;
-            var isUnlocked = unlocked.Contains(characterIndex) && shopTemporarilyLockedSaveIndex != characterIndex;
-            var value = isUnlocked ? (byte)0x03 : (byte)0x00;
+            var value = unlocked.Contains(characterIndex) ? (byte)0x03 : (byte)0x00;
             if (ReadByte(address) != value) WriteByte(address, value);
         }
+    }
+
+    private static HashSet<int> WithoutUnboughtShopCharacters(HashSet<int> unlocked, byte[] purchaseFlags)
+    {
+        var available = new HashSet<int>(unlocked);
+        for (var slot = 0; slot < ShopSlotPlayableSaveIndices.Length; slot++)
+            if ((purchaseFlags[slot / 8] & (1 << (slot % 8))) == 0) available.Remove(ShopSlotPlayableSaveIndices[slot]);
+        return available;
     }
 
     private static int AreaSaveDataAddress(byte area) => FirstAreaSaveDataAddress + area * AreaSaveDataStride;
@@ -725,7 +724,7 @@ internal static class GameStateProbe
         EnsureSupportedProcess();
         var unlocked = unlockedExtraSlots as HashSet<int> ?? new HashSet<int>(unlockedExtraSlots);
         var purchaseFlags = Read(ExtraShopPurchaseFlags, ExtraShopPurchaseFlagBytes);
-        // Like the Characters shop: an Extra received but not yet bought must look locked while the
+        // An Extra received but not yet bought must look locked while the
         // shop cursor is on it, or the shop will not sell it and its check could never be sent.
         int? shopTemporarilyLockedSlot = null;
         if (gameState == CantinaShopGameState && ReadByte(ActiveShopTypeAddress) == ExtrasShopType)
