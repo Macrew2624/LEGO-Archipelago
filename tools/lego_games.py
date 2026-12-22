@@ -73,6 +73,10 @@ def clone_wars_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_clone_wars", "character_data").CHARACTERS]
 
 
+def pirates_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_pirates", "character_data").CHARACTERS]
+
+
 GAMES = {game.key: game for game in (
     GameProfile(
         "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
@@ -112,6 +116,13 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0xB5C0, studs=0x6230, characters=0xB294, block_pointer_rva=0xBBD8BC, start=0, unlocked=1,
                   exe_sha256="716F836DA4898230464E72E76F5935C738B3BD35177A91020E3B08FE3461A9E0"),
         clone_wars_characters),
+    # Found in the same way as "cw", and "characters" means the same.
+    GameProfile(
+        "pirates", "LEGO Pirates of the Caribbean", "LEGOPirates.exe",
+        ROAMING / "DisneyInteractiveStudios" / "LEGOPirates" / "SavedGames",
+        SaveBlock(size=0xB140, studs=0x80A0, characters=0xADB0, block_pointer_rva=0xB7DB84, start=0, unlocked=1,
+                  exe_sha256="B6847508B286E9C049675F07D5A44491ACA05842284DF17335DCAD223CB86DD0"),
+        pirates_characters),
     # Live save data not located yet: snapshots and comparisons only.
     GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
                 ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
