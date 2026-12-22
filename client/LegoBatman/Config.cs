@@ -16,7 +16,7 @@ public class Config : Configurable<Config>
 
     [Category("Game Detection")]
     [DisplayName("Detect location checks")]
-    [Description("Report location checks detected from game memory. Nothing is detected yet in this skeleton.")]
+    [Description("Not used by this client: checks are always detected once connected.")]
     [DefaultValue(false)]
     public bool LogGameStateDiagnostics { get; set; } = false;
 

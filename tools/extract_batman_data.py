@@ -16,6 +16,7 @@ Sources:
 - CHARS/COLLECTION.TXT: which characters and vehicles are collectable, and how each one unlocks.
 - CHARS/<dir>/<file>.TXT: name_id and ability keywords (header before the first anim_start; txt_file="x"
   inherits x's keywords).
+- LEVELS/<dir>/<sublevel>/<sublevel>.GIZ: the Suit Swappers ("Signal" gizmos) and the suit each one gives.
 - STUFF/TEXT/ENGLISH.TXT: English names by text id.
 - LEGOBatman.exe: the Extras table (16-byte records: name pointer, state pointer, flags, extra). A Red
   Brick's extra is named in AREAS.TXT by its id; its position in this table is its Extra index.
@@ -50,6 +51,10 @@ VALUE_KEYWORDS = {"security_access", "transformatron"}
 # Batman's and Robin's special suits: STUFF/TEXT/ENGLISH.TXT text ids 331-334 and 336-339 (330 Batsuit and
 # 335 Robin Suit are the default suits, worn from the start).
 SUIT_TEXT_IDS = {"batman": (331, 332, 333, 334), "robin": (336, 337, 338, 339)}
+# The suit code in a Suit Swapper record to the suit's text id. Glide, Demolition, Technology and Magnet match
+# the owner's saves after Hero 1-1 and 1-2. Swapper names give Heat Protection (signal_HEAT) and Attract
+# (R_ATTRACTSIG); SEWERS_A's script gives Water (LOC_ROB_WETSUIT); Sonic is the one left over.
+SWAPPER_SUITS = {"bi": 331, "ba": 332, "bc": 333, "bh": 334, "rw": 336, "rt": 337, "rm": 338, "rd": 339}
 
 # Red Brick extra ids (AREAS.TXT redbrick_extra, which is also the exe table's name) to English names.
 # STUFF/TEXT/ENGLISH.TXT lists the names (600-625 Extras, 640-656 Suit Upgrades) without the ids, so the
@@ -124,6 +129,7 @@ def read_areas(game: pathlib.Path, text: dict[int, str]) -> list[dict]:
         areas.append({
             "index": index, "dir": quoted(lines, "dir")[0], "file": quoted(lines, "file")[0],
             "name": text.get(name_id) if name_id else None, "vehicle": vehicle,
+            "sublevels": quoted(lines, "level"),
             "red_brick_extra": (quoted(lines, "redbrick_extra") or [None])[0],
             "super_bonus": "super_bonus_area" in flags,
         })
@@ -138,6 +144,33 @@ def read_story_players(game: pathlib.Path, area: dict) -> list[str]:
         if match:
             players.append(match.group(1).lower())
     return players
+
+
+def read_swapper_suits(game: pathlib.Path, area: dict) -> set[int]:
+    """Returns the text ids of the suits that the level's Suit Swappers give."""
+    header = b"\x06\0\0\0Signal"
+    suits = set()
+    for sublevel in area["sublevels"]:
+        path = game / "LEVELS" / area["dir"].replace("\\", "/") / sublevel / f"{sublevel}.GIZ"
+        if not path.is_file():  # Status screens have none.
+            continue
+        data = path.read_bytes()
+        assert data.count(header) == 1, path
+        start = data.index(header) + len(header)
+        size, version, count = struct.unpack_from("<3I", data, start)
+        assert version == 7, (path, version)
+        # Record: name (16), position (12), suit code (2), angle (2), flags (2), position (12), a zero byte,
+        # then a counted list of length-prefixed names.
+        offset, end = start + 12, start + 4 + size
+        for _ in range(count):
+            suits.add(SWAPPER_SUITS[data[offset + 28:offset + 30].decode("latin-1")])
+            offset += 47
+            name_count = data[offset]
+            offset += 1
+            for _name in range(name_count):
+                offset += 1 + data[offset]
+        assert offset == end, path
+    return suits
 
 
 def read_citizen_areas(game: pathlib.Path) -> list[str]:
@@ -338,10 +371,13 @@ def main() -> None:
                  "LEGO Batman Red Brick extras, from LEVELS/AREAS.TXT and the Extras table in LEGOBatman.exe.\n\n"
                  "RED_BRICK_EXTRAS: (English name, extra id, index in the exe's Extras table, area file of its Red Brick).",
                  [("RED_BRICK_EXTRAS", extras)])
-    suits = tuple((text[text_id], owner) for owner, ids in SUIT_TEXT_IDS.items() for text_id in ids)
+    # Each suit is introduced by the first level, in story order, with a Suit Swapper for it.
+    swapper_suits = [(level[4], read_swapper_suits(game, by_file[level[4]])) for level in levels]
+    suits = tuple((text[text_id], owner, next(file for file, found in swapper_suits if text_id in found))
+                  for owner, ids in SUIT_TEXT_IDS.items() for text_id in ids)
     write_module(WORLD / "suit_data.py",
                  "LEGO Batman special suits, named from STUFF/TEXT/ENGLISH.TXT.\n\n"
-                 "SUITS: (English name, wearer). The default Batsuit and Robin Suit are not items.",
+                 "SUITS: (English name, wearer, area file of the level that introduces it). The default Batsuit and Robin Suit are not items.",
                  [("SUITS", suits)])
     print(f"{len(levels)} levels, {len(bonus_levels)} bonus levels, {len(characters)} characters/vehicles, "
           f"{len(extras)} Red Brick extras")

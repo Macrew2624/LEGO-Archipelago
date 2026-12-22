@@ -3,7 +3,7 @@
   "ModName": "LEGO Batman Archipelago",
   "ModAuthor": "LEGO Archipelago",
   "ModVersion": "0.1.0",
-  "ModDescription": "Archipelago client mod for LEGO Batman: The Videogame (skeleton; does not connect yet)",
+  "ModDescription": "Archipelago client mod for LEGO Batman: The Videogame",
   "ModDll": "LegoBatman.dll",
   "ModIcon": "Preview.png",
   "ModR2RManagedDll32": "",

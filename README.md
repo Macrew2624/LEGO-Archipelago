@@ -7,7 +7,7 @@ Archipelago worlds and Reloaded II clients for LEGO games, so several of them ca
 | Game | World | Client | Status |
 |---|---|---|---|
 | LEGO Star Wars: The Complete Saga | `worlds/lego_star_wars_tcs/` | `client/LegoStarWarsTCS/` | Playable |
-| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Skeleton; see `HANDOFF-LEGO-BATMAN.md` |
+| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see `HANDOFF-LEGO-BATMAN.md` |
 
 - `tools/` — data extractors that generate world data from extracted game files, and `build_apworld.py` (`--world <name>`).
 - `research/` — notes on addresses and game behavior (game binaries there are never committed).

@@ -1,0 +1,204 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Reloaded.Mod.Interfaces;
+
+namespace LegoBatman;
+
+/// <summary>What the game should reflect from the items received so far (see CheckStore).</summary>
+internal sealed record ReceivedState(
+    IReadOnlySet<int> Levels,
+    IReadOnlySet<int> FreePlayLevels,
+    IReadOnlySet<int> Suits,
+    IReadOnlySet<int> CharacterSaveIndices,
+    IReadOnlySet<long> CheckedLocations,
+    bool BundleModeUnlocks,
+    long PendingStuds);
+
+/// <summary>
+/// Reads and writes the game's live copy of its save data (layout in HANDOFF-LEGO-BATMAN.md, "Save layout").
+/// Each poll first reports any new checks, then makes the game match the received items: level and Free Play
+/// access, suits and characters. Found checks are read before they are hidden again, so nothing is missed.
+/// </summary>
+internal static class GameState
+{
+    private const int ImageBase = 0x00400000;
+    private const int StudPointerAddress = ImageBase + 0x6B08B0;
+    private const int StudSaveOffset = 0x9BF8;
+
+    // Save offsets.
+    private const int LevelRecords = 0x97F4;
+    private const int LevelRecordSize = 12;
+    private const int ShopBoughtBits = 0x9BB0;
+    private const int ExtraBoughtBits = 0x9BD0;
+    private const int SuitBits = 0x9BDC;
+    private const int Studs = 0x9BF8;
+    private const int CharacterStates = 0x9CEC;
+    private const int CitizenBits = 0x9E38;
+    private const int SaveEnd = 0x9E48;
+    private const byte CharacterUnlocked = 3;
+
+    // Level record fields.
+    private const int TrueHeroStory = 0, TrueHeroFreePlay = 1, Unlocked = 2, StoryComplete = 3, Minikits = 5, RedBrick = 7;
+
+    // Bit 0 is the Batsuit and bit 5 Robin's suit, which are always available; the eight suit items fill the rest.
+    private const ushort BaseSuitBits = 0b0000_0000_0010_0001;
+    private static int SuitBit(int suit) => suit < 4 ? suit + 1 : suit + 2;
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadProcessMemory(IntPtr process, IntPtr address, [Out] byte[] buffer, nuint size, out nuint read);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool WriteProcessMemory(IntPtr process, IntPtr address, byte[] buffer, nuint size, out nuint written);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    /// <summary>
+    /// Polls until cancelled. <paramref name="getState"/> returns null while the client should leave the game
+    /// alone (no session prepared in this launch).
+    /// </summary>
+    public static async Task RunAsync(
+        ILogger logger,
+        Func<ReceivedState?> getState,
+        Func<long, Task> reportLocation,
+        Func<long, Task> studsPaid,
+        CancellationToken cancellationToken)
+    {
+        if (IntPtr.Size != 4 || Process.GetCurrentProcess().MainModule?.BaseAddress != new IntPtr(ImageBase))
+        {
+            logger.WriteLine("[LegoBatman] Unexpected process layout; game memory access is disabled.");
+            return;
+        }
+        string? lastError = null;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (getState() is { } state && TryFindSaveBlock(out var block))
+                {
+                    await ReportChecksAsync(block, state, reportLocation);
+                    // Read the state again: reporting may have taken a while, and checks found meanwhile are
+                    // in the store now, so they count as completed below.
+                    if (getState() is { } current)
+                        await ApplyItemsAsync(block, current, studsPaid);
+                }
+                lastError = null;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (Exception exception)
+            {
+                // Log each distinct failure once; a loading screen can make reads fail for a while.
+                if (exception.Message != lastError) logger.WriteLine($"[LegoBatman] Game state poll failed: {exception.Message}");
+                lastError = exception.Message;
+            }
+            try { await Task.Delay(PollInterval, cancellationToken); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>
+    /// Finds the save block. Batman and Robin are unlocked in every loaded save, which tells a loaded save
+    /// apart from a pointer that is not set up yet.
+    /// </summary>
+    private static bool TryFindSaveBlock(out int block)
+    {
+        block = 0;
+        var studs = BitConverter.ToInt32(Read(StudPointerAddress, 4));
+        if (studs < 0x10000) return false;
+        block = studs - StudSaveOffset;
+        var characters = Read(block + CharacterStates, 2);
+        return characters[0] == CharacterUnlocked && characters[1] == CharacterUnlocked;
+    }
+
+    private static async Task ReportChecksAsync(int block, ReceivedState state, Func<long, Task> report)
+    {
+        var data = Read(block + LevelRecords, SaveEnd - LevelRecords);
+        byte At(int offset) => data[offset - LevelRecords];
+        bool Bit(int offset, int bit) => (At(offset + bit / 8) & (1 << (bit % 8))) != 0;
+        async Task Report(long location)
+        {
+            if (location != 0 && !state.CheckedLocations.Contains(location)) await report(location);
+        }
+
+        for (var index = 0; index < GameData.Levels.Length; index++)
+        {
+            var level = GameData.Levels[index];
+            var record = LevelRecords + level.Area * LevelRecordSize;
+            // The client sets Story complete itself only for levels whose Story check is already saved.
+            if (At(record + StoryComplete) != 0) await Report(level.Story);
+            if (At(record + TrueHeroStory) != 0 || At(record + TrueHeroFreePlay) != 0) await Report(level.TrueHero);
+            if (At(record + RedBrick) != 0) await Report(level.RedBrick);
+            for (var minikit = 0; minikit < Math.Min((int)At(record + Minikits), 10); minikit++)
+                await Report(level.FirstMinikit + minikit);
+            // Assumed: citizen and Extra bought bits count story levels in order (Hero 1-2 is bit 1 in both).
+            if (Bit(CitizenBits, index)) await Report(level.Citizen);
+            if (Bit(ExtraBoughtBits, index)) await Report(level.ExtraPurchase);
+        }
+        for (var bit = 0; bit < GameData.ShopLocationsByBit.Length; bit++)
+            if (Bit(ShopBoughtBits, bit)) await Report(GameData.ShopLocationsByBit[bit]);
+        // From the saved Story checks, not the unlock's own byte or bit: that is already set when the
+        // item came first, and suit bits are held to the received suits. A Story check found in this poll counts from the next one.
+        foreach (var (location, stories) in GameData.StoryUnlocks)
+            if (stories.Any(state.CheckedLocations.Contains)) await Report(location);
+        // Assumed: a bonus level's record marks completion like a story level's.
+        foreach (var (area, location) in GameData.BonusLevels)
+            if (At(LevelRecords + area * LevelRecordSize + StoryComplete) != 0) await Report(location);
+    }
+
+    private static async Task ApplyItemsAsync(int block, ReceivedState state, Func<long, Task> studsPaid)
+    {
+        for (var index = 0; index < GameData.Levels.Length; index++)
+        {
+            var level = GameData.Levels[index];
+            var record = block + LevelRecords + level.Area * LevelRecordSize;
+            SetByte(record + Unlocked, state.Levels.Contains(index) ? (byte)1 : (byte)0);
+            // Story completion stays hidden until Free Play is unlocked, since it is what opens Free Play.
+            var freePlay = state.CheckedLocations.Contains(level.Story) &&
+                (state.BundleModeUnlocks ? state.Levels.Contains(index) : state.FreePlayLevels.Contains(index));
+            SetByte(record + StoryComplete, freePlay ? (byte)1 : (byte)0);
+        }
+
+        var suits = BaseSuitBits;
+        foreach (var suit in state.Suits) suits |= (ushort)(1 << SuitBit(suit));
+        var currentSuits = BitConverter.ToUInt16(Read(block + SuitBits, 2));
+        if (currentSuits != suits) Write(block + SuitBits, BitConverter.GetBytes(suits));
+
+        foreach (var saveIndex in GameData.RandomizedSaveIndices)
+            SetByte(block + CharacterStates + saveIndex,
+                state.CharacterSaveIndices.Contains(saveIndex) ? CharacterUnlocked : (byte)0);
+
+        if (state.PendingStuds > 0)
+        {
+            var wallet = BitConverter.ToUInt32(Read(block + Studs, 4));
+            var paid = (uint)Math.Min(state.PendingStuds, uint.MaxValue - wallet);
+            if (paid > 0)
+            {
+                Write(block + Studs, BitConverter.GetBytes(wallet + paid));
+                await studsPaid(paid);
+            }
+        }
+    }
+
+    private static void SetByte(int address, byte value)
+    {
+        if (Read(address, 1)[0] != value) Write(address, new[] { value });
+    }
+
+    private static byte[] Read(int address, int size)
+    {
+        var buffer = new byte[size];
+        if (!ReadProcessMemory(GetCurrentProcess(), new IntPtr(address), buffer, (nuint)size, out var read) || read != (nuint)size)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not read game address 0x{address:X8}.");
+        return buffer;
+    }
+
+    private static void Write(int address, byte[] bytes)
+    {
+        if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(address), bytes, (nuint)bytes.Length, out var written) ||
+            written != (nuint)bytes.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not write game address 0x{address:X8}.");
+    }
+}

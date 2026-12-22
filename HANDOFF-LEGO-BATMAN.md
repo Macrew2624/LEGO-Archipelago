@@ -1,7 +1,104 @@
 # Hand-off: LEGO Batman: The Videogame
 
-Written 2026-12-21, at the end of the LEGO Star Wars: The Complete Saga (TCS) work. Session 2's status
-(the world now generates) is in the next section. The rest is the original note.
+Last updated 2026-12-22. "Current state" is the up-to-date part and wins over anything older below it.
+
+## Current state (2026-12-22, read this first)
+
+The world generates, and the client works in the game for Hero 1-1, Hero 1-2 and Villain 2-3: they
+sent Story, suit unlock, True Hero, Minikit and vehicle unlock checks, and the items came back. Every other kind of check is still untested there.
+
+### What has been tested
+
+| Part | Status |
+|---|---|
+| World generation, alone and with TCS | Tested. Default solo seeds failed to fill in 3 of 40 tries; none failed with Open Levels on or alongside TCS. With the suit unlock checks added (2026-12-22), 40 of 40 default solo seeds and 6 of 6 with TCS generated. After relaxing the villain level rule: 40 of 40 solo, and 6 of 6 each for the other two goals, Bundle Mode Unlocks, Open Levels and TCS. |
+| Loading through Reloaded-II, connecting, reading options | Works in game. |
+| New seed moves the old save to a backup folder | Works in game. |
+| Starting state | Confirmed from live memory: exactly Hero 1-1 to 1-5 open (2-1 and 3-1 locked), only Batman and Robin, base suits only. |
+| Sending a check, receiving its item, reconnecting | Tested with a console harness against a local server, not in game. |
+| Story completion and suit unlock checks | Work in game (Hero 1-1 and 1-2, 2026-12-22). |
+| True Hero, Minikit and Story vehicle unlock checks | Work in game (Villain 2-3 in Story, 2026-12-22: 6 Minikits, both vehicles). |
+| Detecting Red Brick, Citizen, shop, Extras and bonus level checks in game | **Not tested.** |
+| Receiving a suit | Works in game: live memory showed the Water Suit on, and the vanilla Demolition and Technology unlocks held back. |
+| Receiving Studs | Works in game: the owner saw the total go up. |
+| Receiving a level | Works in game: the owner played Villain 2-3 after its item arrived. |
+| Receiving Free Play and characters | **Not tested through the client.** The same bytes were changed by hand and the game reacted. |
+| Goal reporting | **Not tested.** |
+
+### Fixed 2026-12-22: lost Story character checks
+
+"Level Completion - Unlock X" was lost if X's item arrived first, because the client watched X's unlock byte.
+It now sends the check once the Story check of any level X is played in is saved (`STORY_UNLOCK_LEVELS` in
+`names.py`, used by both logic and client). Checks missed earlier are sent too. Tested by running
+`ReportChecksAsync` on a fake save block for all 30 levels, item first and check first; not tested in game.
+
+### Added 2026-12-22: suit unlock checks (owner's request)
+
+Eight checks, "Level Completion - Unlock <suit>", sent when the Story check of the level that introduces the
+suit is saved: Hero 1-1 (Demolition, Technology), 1-2 (Glide, Magnet), 1-4 (Heat Protection, Sonic, Attract),
+2-3 (Water). `extract_batman_data.py` reads this from the Suit Swapper ("Signal") records in the levels' `.GIZ`
+files. The owner reports that both players can swap suits freely inside a level. Ids are `BASE_ID + 7000` on,
+and `LOGIC_VERSION` is now 2: seeds made before this don't have these checks. Hero 1-1's and 1-2's work in game;
+the rest were tested on a fake save block.
+
+### Next steps
+
+1. Play Hero 1-3. Expect Story, Batmobile and Batcycle checks. True Hero gives the Free Play Unlock for Hero 1-2.
+2. Test each remaining check and item type. `!getitem` or the server console's `/send "Batman Test" <item>` gives items
+   without playing for them.
+3. Settle the guesses in `GameState.cs`:
+   - Citizen bits (`0x9E38`) and Extra-bought bits (`0x9BD0`) are assumed to be numbered by level. The
+     evidence is Hero 1-2 being bit 1 in both. A citizen or brick from Hero 1-4 on tells level order from
+     citizen order (1-3 has no citizen).
+     Rescue Hero 1-4's citizen before any later one: if the guess is wrong, nothing is sent there, but later
+     citizens would send another level's check, which can't be taken back.
+   - Bonus levels are assumed to use byte +3 of their record.
+4. Test the shop before a hero chapter is complete. Villain levels now need only their Level Unlock (owner's
+   decision, after playing Villain 2-3 with only Hero 1-1 and 1-2 finished), but shop purchases still wait for a
+   complete hero chapter. Unknown: whether Arkham is always open or opens with the first villain unlock.
+   Minikits can also be collected in Story, while logic waits for Free Play; that is only cautious.
+5. The rare solo fill failures look gone: 0 of 80 default solo seeds since the suit checks, was 3 of 40.
+6. Play Batman and TCS together, which is the owner's real milestone.
+
+### Behaviour to know about
+
+- **Shop:** opening the character shop marks every unlocked character as bought, so a received character also
+  sends its shop check. The owner accepted this.
+- **Save safety:** progress in a save loaded before connecting to a new seed is sent as checks. Always start a
+  new game. The client only touches the game after it has connected in that launch.
+- **Story completion is hidden** until the level's Free Play Unlock arrives, because that byte opens Free Play.
+- `LogGameStateDiagnostics` in the mod settings does nothing in this client.
+- The game crashed once on 2026-12-21 without the mod (access violation at exe+0x1D7A5C). No confirmed fix.
+  Suggested: V-Sync or a 60 FPS cap, and Enhanced Graphics off.
+
+### Test setup
+
+- Newer seed with the suit checks: `build-output/batman-test-seed-suits/AP_73307343493771742492.zip`, solo, slot
+  `Batman Test`, defaults. It has a spoiler log. This is the seed in use.
+- Older seed, without the suit checks: `build-output/batman-test-seed/AP_35931773795037525048.zip` (git-ignored), solo, slot `B4`, defaults.
+- Server: `C:\ProgramData\Archipelago\ArchipelagoServer.exe --port 38299 <zip>`. It has to be running before the
+  game connects. It was stopped on 2026-12-22; start it again to continue.
+- The mod settings in Reloaded-II already point at `localhost:38299`, slot `Batman Test`, Connect on launch on.
+- Client progress: `%LOCALAPPDATA%/LEGO-Archipelago/lego-batman-progress.json`.
+- Reloaded-II logs: `%APPDATA%/Reloaded-Mod-Loader-II/Logs`.
+- The owner's clean save from August 2025: `build-output/batman-probe/baseline-old-save`. The
+  `ArchipelagoBackup-...` folder beside the live saves holds a later copy with hand-edited progress.
+
+### Tools
+
+| Command | Use |
+|---|---|
+| `python tools/extract_batman_data.py "<game folder>"` | Regenerates `worlds/lego_batman/*_data.py`. |
+| `python tools/generate_batman_client_data.py` | Regenerates the client's `GameData.cs`. Run it after any change to names or data. |
+| `python tools/build_apworld.py --world lego_batman --install C:/ProgramData/Archipelago/custom_worlds` | Builds and installs the world. |
+| `dotnet build -c Release` in `client/LegoBatman` | Builds into the Reloaded-II Mods folder. Close the game first. |
+| `python tools/batman_probe.py block NAME`, then `diff A B` | Snapshots and compares the live save data. Read-only. |
+| `python tools/batman_poke.py set OFFSET VALUE` | Writes one byte of the live save data. The client puts back the bytes it controls within 250 ms. |
+
+### Git
+
+The Batman client, suit unlock checks and relaxed villain level rule were committed on 2026-12-22, on the branch
+`lego-batman-client` (from `main`). Not pushed.
 
 ## Status after session 2 (2026-12-21)
 
@@ -29,14 +126,13 @@ Written 2026-12-21, at the end of the LEGO Star Wars: The Complete Saga (TCS) wo
     Extras are records 13-70, and each one's index is its Extras purchase location id offset. The English
     names were paired with ids by meaning; six pairs are unsure (see `EXTRA_NAMES` in the script).
 - **Unverified assumptions that logic plays safe on:**
-  - Arkham Asylum's lever needs a complete chapter (text 380), so villain levels and all shop purchases
+  - (Out of date: villain levels no longer wait.) Arkham Asylum's lever needs a complete chapter (text 380), so villain levels and all shop purchases
     wait for one complete hero chapter.
   - The client may hide Story completion until Free Play is unlocked (the TCS trick).
   - Bonus-level unlock conditions are unknown, so logic needs everything.
   - In Free Play, suits are only available once their item arrives.
   - Whether the shop sells villain entries only in Arkham is also unknown.
 - **Not done:**
-  - The client: memory research needs the owner playing.
   - Randomized Extras as items.
   - The Extras that aren't Red Brick Extras (Disguise, Beep Beep, Ice Rink...), probably cheat-code only.
   - Two suit upgrades with no Red Brick (Heat Aura, More Batarang Damage).
@@ -52,7 +148,7 @@ Ground rules the owner set:
 - Follow TCS's conventions: data generated from the game files by scripts in `tools/` (never typed in by
   hand), conservative logic, and every player option sent to the client in slot_data.
 
-## What exists now
+## What existed at the start (2026-12-21, out of date)
 
 | Path | State |
 |---|---|
@@ -62,24 +158,15 @@ Ground rules the owner set:
 | `.gitignore` | `worlds/*/generation-output/` now covers every world. |
 | `README.md` | Lists both games. |
 
-**Not committed:** this skeleton, plus TCS work still in the working tree: player options (goal,
-percentage sliders, bundled mode unlocks), bonus-level, episode-bonus and randomized-Extras options with
-their client support (`SlotOptions.cs`, `options.py`), logic_version 21. Commit the TCS work on its own
-before Batman work, so the two histories stay separate. The owner pushes by hand (git can't show a login prompt in
-Claude's shell).
-
 ## Facts about the owner's install
 
 - Game folder: `D:\SteamLibrary\steamapps\common\Lego Batman` (Steam app 21000).
 - `LEGOBatman.exe`: SHA-256 `F9EF801CC39DF83CAC5F9C8F35B6724CD0587F8DF6754A9601BE7C35AA960716`, 32-bit
   (i386), image base `0x00400000`, the same as TCS. Also has a `testapp.exe` (not the game).
-- Data is still packed: `GAME.DAT`, `HERO1-3.DAT`, `VILLAIN1-3.DAT`. TCS work depended on extracted files
-  (`CHARS/`, `LEVELS/AREAS.TXT`, `STUFF/TEXT/ENGLISH.TXT`). **Ask the owner how they extracted the TCS
-  `.DAT`s** and do the same here. LEGO Batman is TT Games' next engine after TCS, so the file formats
-  should be close, but check that.
+- The `.DAT` contents are extracted in the game folder. How the owner did it is still unrecorded.
 - Reloaded-II lives at `C:\Users\MrMac\Desktop\Reloaded-II`, with `RELOADEDIIMODS` pointing at its `Mods`. TCS
-  needed the **ASI Loader deployed** (Edit Application → Deploy ASI Loader) because of Steam DRM. Expect the
-  same here: add `LEGOBatman.exe` as an application in Reloaded-II and deploy the ASI Loader.
+  needed the **ASI Loader deployed** (Edit Application → Deploy ASI Loader) because of Steam DRM. LEGO Batman
+  now loads the mod through Reloaded-II too.
 - Archipelago: `C:\ProgramData\Archipelago` (`ArchipelagoGenerate.exe`, `custom_worlds\`). Test
   generations: `--player_files_path` / `--outputpath` pointed at scratch folders.
 - .NET SDK 9; build from a normal terminal. VS Code's C# Dev Kit wants .NET 10 and fails. Keep `net9.0`.
@@ -118,33 +205,6 @@ Claude's shell).
   is on an item that's been received but not bought, it's shown as locked so it can still be bought. See
   `EnforcePlayableUnlocks` and `EnforceExtraUnlocks`.
 
-## Suggested plan
-
-1. **Extract the `.DAT`s** (ask the owner for the method). Look for equivalents of `CHARS/CHARS.TXT`,
-   `CHARS/COLLECTION.TXT`, `LEVELS/AREAS.TXT` and the English text table.
-2. **List the content from the files, not from memory.** As far as I know (verify every point against the
-   files): 3 hero chapters and 3 villain chapters of 5 levels each (30 levels), the Batcave and Arkham
-   Asylum hubs, 10 minikits per level, a red brick per level, a "True Hero" stud target, citizens in peril,
-   and character/extra shops. Write extractor scripts in `tools/` that generate `worlds/lego_batman/*_data.py`.
-3. **Design the world with the owner:** which checks (Story, Free Play collectibles, shop), which items
-   (level unlocks, characters, suits, mode unlocks?), the starting state, the goal. Match TCS's options
-   where they make sense, since the owner liked them: goal choice, percentage sliders, bundled mode
-   unlocks.
-4. **Memory research with the owner:** the current-level id, game state (playing / status screen / hub),
-   the save-data array, character unlock bytes, shop purchase flags, and the stud wallet. Write findings
-   into `research/` the way TCS did (`research/chapter-detection.md`).
-5. **Client:** copy the connection and check store, then build a probe like TCS's: detect checks, apply
-   items, enforce unlocks. Wire `SlotOptions` the same way.
-6. **Test generation** together with TCS in one multiworld (two YAMLs in one players folder).
-7. **Then the owner playtests both games together.** That's the real milestone.
-
-## Open questions for the owner
-
-- How were the TCS `.DAT` files extracted?
-- Which content should be checks, and what should be randomized (characters, suits, levels, extras)?
-- Hero and villain stories: independent unlock chains, or one pool?
-- Should Batman's goal be separate from TCS's (each game has its own goal in Archipelago anyway)?
-
 ## Loose ends left in TCS (not blocking Batman)
 
 - The item "Clone Trooper (Episode III)" is really Commander Cody. Rename it before long seeds start
@@ -154,3 +214,60 @@ Claude's shell).
 - Untested in game: the goal for the `story_chapters` and `percentages` options, bundled mode unlocks, bonus-level and
   episode-bonus detection, and randomized Extras (three hand-converted addresses).
 - Bounty Hunter missions aren't checks yet: nobody knows where the game stores their completion.
+
+## Status after session 3 (2026-12-21): client connection, probe tool
+
+- `worlds/lego_batman/names.py` now holds the item and location tables (moved out of `__init__.py`, no
+  Archipelago imports). `tools/generate_batman_client_data.py` writes `client/LegoBatman/GameData.cs` from it.
+  Rerun the generator after any data or name change.
+- The client (`client/LegoBatman`) connects, reads slot_data (`SlotOptions.cs`) and records every received item
+  in `%LOCALAPPDATA%/LEGO-Archipelago/lego-batman-progress.json` (`CheckStore.cs`). The item is saved in the
+  same write as the item index that follows it. Studs wait in `PendingStuds` until they can be paid out.
+  `Mod.ReportLocationCheckAsync` saves and sends a check and reports the goal.
+  A new seed moves the save files aside (`GameSaveResetter.cs`).
+- Tested against a local server with a console harness, not in game:
+  - connect, the five starting Level Unlocks, a sent check that brings an item back;
+  - a reconnect with no repeated items and no reset.
+- Save file: `%LOCALAPPDATA%/Warner Bros. Interactive Entertainment/LEGO Batman/Saved Games/SaveGame<N>.LEGO
+  Batman_SavedGame`. 40,520 bytes, "HMGR" header, then UTF-16 strings (publisher, .DAT names, key bindings).
+- `tools/batman_probe.py snap NAME` copies the save files and dumps the game's writable memory, read-only.
+  `diff A B [C...]` lists the bytes that changed at every step. Snapshots go to `build-output/batman-probe`.
+  `block NAME` reads only the live save data.
+
+### Save layout (found 2026-12-21, with the owner playing)
+
+The game keeps the save file's data in memory as an exact live copy. Save offset X lives at
+`[exe+0x6B08B0] - 0x9BF8 + X`. The pointer at exe+0x6B08B0 leads to the stud counter, and it survived a
+game restart. Copy contents match from offset 0x2030 to the end (0x9E48). Offsets below are save offsets.
+- Level records: 12 bytes each at `0x97F4 + area × 12`, where area is the AREAS.TXT index (Hero 1-1 = 4).
+  - +0 and +1: True Hero (the game shows it if either is set; probably Story and Free Play).
+  - +2: unlocked. Writing it opens or locks the level; both tested.
+  - +3: Story complete. Free Play is offered only when this is set; tested by clearing it.
+  - +5: minikit count.
+  - +7: Red Brick found; tested by setting it.
+  - +8: a float, 600.0.
+- Collected minikit names per sub-level: 10 × 8-byte names plus a count, from 0x2624. Not needed.
+- `0x9BB0`: Characters shop bought bits. Bit = position of the entry among the 53 shop entries sorted by
+  COLLECTION.TXT index (Freeze Girl 19, Riddler Goon 21). Opening the shop sets the bit of every character
+  whose unlock byte is 3. So a received character counts as bought; the owner accepted this.
+- `0x9BD0`: Red Brick Extras bought. Bit 1 was set after buying 1-2's Fast Batarangs. Probably the level
+  index, from one sample.
+- `0x9BDC` (16 bits): suits.
+  - Bit 0 = Batsuit, bits 1–4 = Heat Protection, Glide, Demolition, Sonic.
+  - Bit 5 = Robin suit, bits 6–9 = Water, Technology, Magnet, Attract.
+  - Tested: setting all bits gave all suits; clearing bit 1 removed only Heat Protection.
+- `0x9BF8`: studs (uint32). `0x9BFC`: a counter that rises with progress. `0x9C04`: Citizens rescued total
+  (the "x/25" display); a re-rescue did not raise it.
+- `0x9CEC + CHARS.TXT save index`: character state, 3 = unlocked. Writing 3 unlocks a character.
+- `0x9E38`: Citizen in Peril rescued bits. Bit 1 = Hero 1-2: clearing it made the citizen appear again.
+  Whether bits count levels or only the 25 citizen levels is still open.
+- Not found yet: the Arkham lever, bonus level completion, and the shop-open flag.
+  - Candidates for the shop-open flag: exe+0x5CCC90, exe+0x5CCCA4, exe+0x5CCD14 and exe+0x59E384, each 0
+    when closed and 1 when open.
+  - Character shop cursor: exe+0x5CCD34, holding the shop position.
+
+### How the client uses it
+
+`client/LegoBatman/GameState.cs` polls the live save block every 250 ms. It reports checks first, then applies
+received items: level unlocked (+2), Story complete (+3, shown only with Free Play access), suits, characters
+and Studs.

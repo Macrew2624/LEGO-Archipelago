@@ -1,8 +1,8 @@
 # LEGO Batman: The Videogame
 
 For the PC (Steam) version of *LEGO Batman: The Videogame*, meant to share a multiworld with the LEGO Star
-Wars: The Complete Saga world. The world generates, but the game client (a Reloaded-II mod) can't yet
-read checks or apply items, so it isn't playable yet.
+Wars: The Complete Saga world. The game client is a Reloaded-II mod; most of its checks and items are
+still untested in the game.
 
 ## Checks
 
@@ -13,6 +13,9 @@ read checks or apply items, so it isn't playable yet.
 - **Characters shop:** buying each of the 53 characters and vehicles sold in the shop.
 - **Extras:** buying each of the 30 Red Brick Extras (suit upgrades and Extras).
 - **Story unlocks:** the vanilla unlock of each character or vehicle you play as in Story mode.
+- **Suit unlocks:** completing the Story level that introduces each of the eight special suits: Hero 1-1
+  (Demolition, Technology), 1-2 (Glide, Magnet), 1-4 (Heat Protection, Sonic, Attract) and 2-3 (Water).
+  Suits can still be worn at a level's Suit Swappers before their items arrive.
 - **Bonus levels** (option): completing Wayne Manor and Arkham Asylum.
 
 ## Items
@@ -31,8 +34,8 @@ The logic is conservative. Every Free Play check needs every suit plus one chara
 ability (super strength, high jump, gliding, electricity, mind control, swimming, whip, tech panels,
 sonar, Riddler's zap, Mad Hatter's choke, toxin immunity, the hearts panels, and Poison Ivy's and Mr.
 Freeze's transform pads). A vehicle level's checks also need a vehicle for each special ability of its
-vehicle type. Villain levels and shop purchases wait until a hero chapter is complete, because Arkham
-Asylum's lever needs a finished chapter.
+vehicle type. Shop purchases also wait until a hero chapter is complete. Villain levels need only their
+Level Unlock.
 
 ## Options
 
