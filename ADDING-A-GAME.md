@@ -1,11 +1,11 @@
 # Adding a LEGO game
 
-How to add the next game so that it works like the other seven. Last updated 2026-12-23.
+How to add the next game so that it works like the other eight. Last updated 2026-12-23.
 
 - **Copy from Pirates** (`worlds/lego_pirates`, `client/LegoPirates`). It is the simplest. If the new game has
   something Pirates lacks, look at the game named in the tables below.
 - **Don't copy from The Complete Saga.** It came first and has an older structure.
-- Pirates' client has never run in the game, nor has that of Harry Potter 5-7, which is newer. Their design is the one to
+- Pirates' client has never run in the game, nor have those of Harry Potter 5-7 and Indiana Jones 2, which are newer. Their design is the one to
   follow, but their behaviour is unproven.
 - If a game needs to break a rule here, write the reason under "Design" in its hand-off file.
 
@@ -27,13 +27,13 @@ The owner decided the first three.
 
 | Question | Rule | Example |
 |---|---|---|
-| Can a level be locked safely? | If the story leads from level to level, a Level Unlock only **holds back that level's checks** until it arrives. Lock levels only if they are picked freely from a hub and locking has been tried. | Held back: both Harry Potters, Clone Wars, Pirates. Locked: Batman, Indiana Jones |
+| Can a level be locked safely? | If the story leads from level to level, a Level Unlock only **holds back that level's checks** until it arrives. Lock levels only if they are picked freely from a hub and locking has been tried. | Held back: both Harry Potters, Clone Wars, Pirates, Indiana Jones 2. Locked: Batman, Indiana Jones |
 | Free Play Unlock items? | Only in games that lock levels. Those games also get the Bundle Mode Unlocks option. | Batman, Indiana Jones |
 | Which levels start open? | The first chapter, film or year, so that a solo seed can fill. | Pirates: all of film 1 |
 | Which characters are never items? | Only those the game starts with. The client keeps them unlocked. | Jack and Will |
 | Character given by a level? | If it counts towards 100%, add "Level Completion - Unlock X", sent when a level that gives X is complete. | Clone Wars, Batman |
-| Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All six newer games |
-| When does logic expect True <title>? | Once the level is open **and** a stud multiplier (x2 to x10) was received. With Extras not items, once one can be bought (`has_multiplier`). | All seven games |
+| Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All seven newer games |
+| When does logic expect True <title>? | Once the level is open **and** a stud multiplier (x2 to x10) was received. With Extras not items, once one can be bought (`has_multiplier`). | All eight games |
 | What if something is hidden behind a Gold Brick total? | Logic asks for everything unless the count is known to be safe. | Pirates' The Ride |
 
 A check must never be lost because its item came first. Detect it from the purchase bit or the level's completion, not from
@@ -56,16 +56,16 @@ Use the English names shown in the game, not the developers' names from its file
 
 ## Ids
 
-Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_267_000`.** Update this line when you take it.
+Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_367_000`.** Update this line when you take it.
 
 | Game | `BASE_ID` | | Game | `BASE_ID` |
 |---|---|---|---|---|
 | The Complete Saga | `1_234_567_000` | | Harry Potter 1-4 | `1_234_867_000` |
 | Batman | `1_234_667_000` | | Clone Wars | `1_234_967_000` |
 | Indiana Jones | `1_234_767_000` | | Pirates | `1_235_067_000` |
-| Harry Potter 5-7 | `1_235_167_000` | | | |
+| Harry Potter 5-7 | `1_235_167_000` | | Indiana Jones 2 | `1_235_267_000` |
 
-Within a block, all six newer games agree on these. The rest is free. Items and locations are numbered separately.
+Within a block, all seven newer games agree on these. The rest is free. Items and locations are numbered separately.
 
 | Items | | Locations | |
 |---|---|---|---|
@@ -88,12 +88,13 @@ Build ids from the game's own numbers, such as the save index, so that adding an
 | Bundle Mode Unlocks | `bundle_mode_unlocks`, only with Free Play Unlocks | Off |
 | Bonus Levels | `bonus_levels`, only if there are any | On |
 | Character Tokens | `character_tokens`, only if tokens are checks | On |
+| Level Creator | `level_creator`, only if the game counts one | On |
 
 - Give each large set of collectibles its own slider, as Pirates has for compass items.
 - The world sends every option in `fill_slot_data`, plus `logic_version`, `starting_levels`, `level_count` and `total_checks`.
 - Each percentage group needs `ceil(percentage x size / 100)` checks. World and client must count the same way.
 - The client reads a **missing on/off key as off**, even if the option is on by default. Older seeds don't have its items.
-  For an option that only removes checks, such as `bonus_levels` or `character_tokens`, a missing key means on.
+  For an option that only removes checks, such as `bonus_levels`, `character_tokens` or `level_creator`, a missing key means on.
 - With Open Levels, the Level Unlocks are starting items, so the client needs no special handling.
 
 ## The parts
@@ -115,7 +116,7 @@ Raise `LOGIC_VERSION` whenever checks, items or logic change, then run the gener
 
 | File | What to change |
 |---|---|
-| `ArchipelagoConnection.cs`, `Config.cs` | Only the namespace. They are the same in all six newer clients. If you fix one, fix all six. |
+| `ArchipelagoConnection.cs`, `Config.cs` | Only the namespace. They are the same in all seven newer clients. If you fix one, fix all seven. |
 | `GameExecutableIdentity.cs` | The executable's SHA-256. |
 | `GameSaveResetter.cs` | Where the saves are and what they look like. |
 | `CheckStore.cs` | The progress file's name and the session prefix (`pirates-v1`). Both must be unique. |
@@ -154,13 +155,17 @@ A LEGO shop won't sell a character that is already playable. Without a fix, rece
 |---|---|
 | Send the shop's own "is it playable?" calls to code that reads the purchase bit (`HubShopPatch`). Best if the game has a purchase bit. | Clone Wars, Pirates |
 | Send the shop's own reads of the unlocked characters to a copy that the client keeps, which holds the bought ones (`CharacterShopPatch`). Works without a purchase bit, if the shop reads them through a pointer. | Harry Potter 5-7 |
+| Leave the purchase bits alone and close characters that were not received. For a game where bought characters stand in a hub to be picked: mark their objects as not swappable, and send the calls that choose the party to code that reads the received items (`ApplyHubCharacters`, `PlayablePatch`). A received character must then still be bought in the hub. | Indiana Jones 2 |
 | Lock received but unbought characters while the shop is open. | Batman, Indiana Jones, Harry Potter 1-4 |
 
 Also check whether opening the shop marks unlocked characters as bought. Batman's did, so its client patches that.
 
 ### The Extras menu
 
-The pause menu's code is nearly the same in all six newer games, so search for its shape: a bit test (`sar reg,5`, then
+First check whether the game marks an Extra as bought and as usable in two places, as Indiana Jones 2 does. Then only the
+usable mark has to follow the items, and nothing needs patching.
+
+Otherwise, the pause menu's code is nearly the same in the other six newer games, so search for its shape: a bit test (`sar reg,5`, then
 `and` with a shifted 1) through a global pointer that is written only once.
 
 1. Find that pointer, and every place that reads it.

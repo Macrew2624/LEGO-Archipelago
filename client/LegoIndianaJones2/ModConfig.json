@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoIndianaJones2",
+  "ModName": "LEGO Indiana Jones 2 Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "0.1.0",
+  "ModDescription": "Archipelago client mod for LEGO Indiana Jones 2",
+  "ModDll": "LegoIndianaJones2.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoIndianaJones2.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legoindy2.exe" ],
+  "ProjectUrl": ""
+}

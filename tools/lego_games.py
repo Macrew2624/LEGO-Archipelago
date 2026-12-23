@@ -81,6 +81,10 @@ def pirates_characters() -> list[int]:
     return [entry[1] for entry in load_world_module("lego_pirates", "character_data").CHARACTERS]
 
 
+def indy2_characters() -> list[int]:
+    return [entry[1] for entry in load_world_module("lego_indiana_jones_2", "character_data").CHARACTERS]
+
+
 GAMES = {game.key: game for game in (
     GameProfile(
         "batman", "LEGO Batman: The Videogame", "LEGOBatman.exe",
@@ -134,9 +138,14 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0x54158, studs=0x1A70, characters=0x37E8, block_pointer_rva=0xC54554, start=0, unlocked=1,
                   exe_sha256="D933F68E1F7CF738933390AA070166123C27958656AC72D6BD03706FF47A74F0"),
         hp2_characters),
-    # Live save data not located yet: snapshots and comparisons only.
-    GameProfile("indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
-                ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames"),
+    # Found in the same way as "cw". The character bytes have a bit for each hub that sold the character, so unlocking one here
+    # counts as buying it in all six, and a connected client sends those checks.
+    GameProfile(
+        "indy2", "LEGO Indiana Jones 2", "LEGOIndy2.exe",
+        ROAMING / "LucasArts" / "LEGO\u00ae Indiana Jones\u2122 2" / "SavedGames",
+        SaveBlock(size=0x813D0, studs=0x20FC8, characters=0x259B0, block_pointer_rva=0xB08080, start=0, unlocked=0x3F,
+                  exe_sha256="B3D3A7871187DBB6BD5D357E93A8153585AC68FBE3A302BAE7E4CCB372D74EDE"),
+        indy2_characters),
 )}
 
 
