@@ -21,7 +21,7 @@ EXTRAS = (
     ('Score x4', 'CHEAT_SCOREX4', 9, 400000, 277, "Year 5 King's Cross"),
     ('Score x6', 'CHEAT_SCOREX6', 10, 600000, 176, 'Year 6 Hogsmeade Path'),
     ('Score x8', 'CHEAT_SCOREX8', 11, 800000, 282, 'Year 5 Hogsmeade Approach'),
-    ('Score x10', 'CHEAT_SCOREX10', 12, 1000000, 23, 'Year 8 Lakeside Steps'),
+    ('Score x10', 'CHEAT_SCOREX10', 12, 1000000, 23, 'Year 7 Part 2 Lakeside Steps'),
     ('Stud Magnet', 'CHEAT_STUD_MAGNET', 13, 250000, 288, 'Year 5 Room of Requirement Corridor'),
     ('Regenerate Hearts', 'CHEAT_REGENERATE_HEARTS', 14, 50000, 295, 'Year 5 Thestral Forest'),
     ('Extra Hearts', 'CHEAT_EXTRAHEARTS', 15, 75000, 301, 'Year 5 Dark Arts'),

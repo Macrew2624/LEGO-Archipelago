@@ -7,7 +7,8 @@ still untested in the game.
 ## Checks
 
 - **Story:** completing each of the 30 hero and villain levels in Story mode, and reaching True Hero in each.
-  Logic counts True Hero as reachable in Story.
+  Logic expects True Hero only once you have a Score multiplier
+  (Score x2 to x10), or can buy one if Randomize Extras is off.
 - **Free Play collectibles:** in every level, 10 Minikits and the Red Brick, plus a Citizen in
   Peril in each of the 25 levels that aren't vehicle levels.
 - **Characters shop:** buying each of the 53 characters and vehicles sold in the shop.

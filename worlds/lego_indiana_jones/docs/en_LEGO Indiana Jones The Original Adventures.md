@@ -6,8 +6,9 @@ mod that has only been tested on the first level.
 
 ## Checks
 
-- **Story:** completing each of the 18 levels in Story mode, and reaching True Adventurer in each. Logic counts
-  True Adventurer as reachable in Story.
+- **Story:** completing each of the 18 levels in Story mode, and reaching True Adventurer in each. Logic
+  expects True Adventurer only once you have a Treasure multiplier (Treasure x2 to x10), or can buy one if Randomize Extras
+  is off.
 - **Free Play collectibles:** 10 Artefact Pieces and a Parcel in every level.
 - **Star Wars characters:** finding C-3PO, Luke Skywalker, Chewbacca, Princess Leia and R2-D2.
 - **Characters shop:** buying each of the 60 characters sold there.

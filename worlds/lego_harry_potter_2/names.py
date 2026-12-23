@@ -11,9 +11,11 @@ from .level_data import BONUS_LEVELS, GOLD_BRICK_ROOMS, LEVELS, STUDENT_ROOMS, T
 GAME_NAME = "LEGO Harry Potter: Years 5-7"
 # The other games' blocks are listed in ADDING-A-GAME.md.
 BASE_ID = 1_235_167_000
-LOGIC_VERSION = 1
+LOGIC_VERSION = 2
 
-LEVEL_LABELS = tuple(f"Year {year}-{chapter} - {name}" for year, chapter, name, *_rest in LEVELS)
+# The files number the second part of Year 7 as 8.
+LEVEL_LABELS = tuple(f"{'Year 7 Part 2' if year == 8 else f'Year {year}'}-{chapter} - {name}"
+                     for year, chapter, name, *_rest in LEVELS)
 # All of Year 5, the first, is open from the start, so that solo seeds have enough early checks to fill.
 STARTING_LEVEL_INDICES = tuple(index for index, level in enumerate(LEVELS) if level[0] == 5)
 
@@ -65,6 +67,11 @@ TOKEN_LOCATION_NAMES = {
 TOKEN_LOCATION_TABLE = {TOKEN_LOCATION_NAMES[entry[0]]: BASE_ID + 3_000 + entry[1] for entry in RANDOMIZED}
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[1] for entry in RANDOMIZED}
 EXTRA_LOCATION_TABLE = {f"Purchase Extra: {extra[0]}": BASE_ID + 5_000 + extra[2] for extra in EXTRAS}
+# The stud multipliers. Logic expects one before any True Wizard.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Score x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Score")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 RED_BRICK_LOCATION_TABLE = {f"{extra[5]} - Red Brick ({extra[0]})": BASE_ID + 5_100 + extra[2]
                             for extra in EXTRAS if extra[4] is not None}
 LESSON_LOCATION_TABLE = {f"Lesson - {name}": BASE_ID + 5_200 + bit for name, _label, bit in LESSONS}

@@ -14,7 +14,7 @@ internal readonly record struct LevelInfo(int Area, long Story, long FirstArtefa
 internal static class GameData
 {
     public const string GameName = "LEGO Indiana Jones: The Original Adventures";
-    public const int LogicVersion = 2;
+    public const int LogicVersion = 3;
 
     public static readonly LevelInfo[] Levels =
     {

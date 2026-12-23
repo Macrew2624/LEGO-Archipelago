@@ -6,7 +6,8 @@ other LEGO games here. The game client is a Reloaded-II mod that has not been te
 ## Checks
 
 - **Levels:** Story Completion, True Pirate, ten minikits and the eight items found with Jack's compass, in each of the 20
-  levels. The Ride has a check for completing it.
+  levels. The Ride has a check for completing it. Logic expects True Pirate only once you have a Treasure multiplier
+  (Treasure x2 to x10), or can buy one if Randomize Extras is off.
 - **Purchases:** 43 characters, and 20 Extras. An Extra is the Red Hat you buy and pick up in the port. The characters the
   story gives you have no check of their own.
 - **Port:** 4 Gold Bricks.

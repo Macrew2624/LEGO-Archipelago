@@ -18,7 +18,7 @@ internal readonly record struct CharacterInfo(int SaveIndex, int Price, int Leve
 internal static class GameData
 {
     public const string GameName = "LEGO Harry Potter: Years 1-4";
-    public const int LogicVersion = 2;
+    public const int LogicVersion = 3;
 
     /// <summary>LEVELS.TXT index of the title screen.</summary>
     public const int TitleRoom = 57;

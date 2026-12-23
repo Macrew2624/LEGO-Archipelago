@@ -1,6 +1,6 @@
 # Adding a LEGO game
 
-How to add the next game so that it works like the other seven. Last updated 2026-12-22.
+How to add the next game so that it works like the other seven. Last updated 2026-12-23.
 
 - **Copy from Pirates** (`worlds/lego_pirates`, `client/LegoPirates`). It is the simplest. If the new game has
   something Pirates lacks, look at the game named in the tables below.
@@ -33,6 +33,7 @@ The owner decided the first three.
 | Which characters are never items? | Only those the game starts with. The client keeps them unlocked. | Jack and Will |
 | Character given by a level? | If it counts towards 100%, add "Level Completion - Unlock X", sent when a level that gives X is complete. | Clone Wars, Batman |
 | Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All six newer games |
+| When does logic expect True <title>? | Once the level is open **and** a stud multiplier (x2 to x10) was received. With Extras not items, once one can be bought (`has_multiplier`). | All seven games |
 | What if something is hidden behind a Gold Brick total? | Logic asks for everything unless the count is known to be safe. | Pirates' The Ride |
 
 A check must never be lost because its item came first. Detect it from the purchase bit or the level's completion, not from
@@ -86,11 +87,13 @@ Build ids from the game's own numbers, such as the save index, so that adding an
 | Randomize Extras | `randomize_extras` | On |
 | Bundle Mode Unlocks | `bundle_mode_unlocks`, only with Free Play Unlocks | Off |
 | Bonus Levels | `bonus_levels`, only if there are any | On |
+| Character Tokens | `character_tokens`, only if tokens are checks | On |
 
 - Give each large set of collectibles its own slider, as Pirates has for compass items.
 - The world sends every option in `fill_slot_data`, plus `logic_version`, `starting_levels`, `level_count` and `total_checks`.
 - Each percentage group needs `ceil(percentage x size / 100)` checks. World and client must count the same way.
 - The client reads a **missing on/off key as off**, even if the option is on by default. Older seeds don't have its items.
+  For an option that only removes checks, such as `bonus_levels` or `character_tokens`, a missing key means on.
 - With Open Levels, the Level Unlocks are starting items, so the client needs no special handling.
 
 ## The parts

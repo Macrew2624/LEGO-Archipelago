@@ -12,6 +12,7 @@ internal sealed record SlotOptions(
     int ExtrasShopPercentage,
     bool OpenLevels,
     bool BonusLevels,
+    bool CharacterTokens,
     bool RandomizeExtras,
     IReadOnlyList<int> StartingLevels)
 {
@@ -20,7 +21,7 @@ internal sealed record SlotOptions(
     public const string PercentagesGoal = "percentages";
 
     public static SlotOptions Default { get; } =
-        new(0, AllChecksGoal, 100, 100, 100, 100, false, true, false, Array.Empty<int>());
+        new(0, AllChecksGoal, 100, 100, 100, 100, false, true, true, false, Array.Empty<int>());
 
     // OpenLevels and StartingLevels need no client handling: the server sends those Level Unlocks as
     // starting items, which arrive like any received item. They are read so the log shows every option.
@@ -42,6 +43,8 @@ internal sealed record SlotOptions(
             ReadPercentage(data, "extras_shop_percentage"),
             ReadFlag(data, "open_levels"),
             !data.TryGetProperty("bonus_levels", out var bonus) || bonus.ValueKind != JsonValueKind.False,
+            // Seeds from before this option have the token checks.
+            !data.TryGetProperty("character_tokens", out var tokens) || tokens.ValueKind != JsonValueKind.False,
             ReadFlag(data, "randomize_extras"),
             startingLevels);
     }
@@ -49,7 +52,7 @@ internal sealed record SlotOptions(
     public override string ToString() =>
         $"goal={Goal}, crests={CrestPercentage}%, true_wizard={TrueWizardPercentage}%, " +
         $"characters_shop={CharactersShopPercentage}%, extras_shop={ExtrasShopPercentage}%, " +
-        $"open_levels={OpenLevels}, bonus_levels={BonusLevels}, " +
+        $"open_levels={OpenLevels}, bonus_levels={BonusLevels}, character_tokens={CharacterTokens}, " +
         $"randomize_extras={RandomizeExtras}, " +
         $"starting_levels=[{string.Join(",", StartingLevels)}], logic_version={LogicVersion}";
 

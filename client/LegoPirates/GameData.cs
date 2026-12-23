@@ -14,7 +14,7 @@ internal readonly record struct LevelInfo(int Area, long Story, long TruePirate,
 internal static class GameData
 {
     public const string GameName = "LEGO Pirates of the Caribbean: The Video Game";
-    public const int LogicVersion = 3;
+    public const int LogicVersion = 4;
     public const int Minikits = 10;
     public const int CompassItems = 8;
 

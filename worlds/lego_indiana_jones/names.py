@@ -11,7 +11,7 @@ from .level_data import BONUS_LEVELS, LEVELS
 GAME_NAME = "LEGO Indiana Jones: The Original Adventures"
 # Distinct from TCS (1_234_567_000 and up) and LEGO Batman (1_234_667_000 and up).
 BASE_ID = 1_234_767_000
-LOGIC_VERSION = 2
+LOGIC_VERSION = 3
 
 FILMS = {1: "Raiders", 2: "Temple", 3: "Crusade"}
 LEVEL_LABELS = tuple(f"{FILMS[film]} {chapter} - {name}" for film, chapter, name, *_rest in LEVELS)
@@ -72,6 +72,11 @@ SHOP_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[5] is not None)
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[6] for entry in SHOP_ENTRIES}
 EXTRA_LOCATION_TABLE = {f"Purchase {name}": BASE_ID + 5_000 + table_index
                         for name, _id, table_index, _price, _area in EXTRAS}
+# The stud multipliers. Logic expects one before any True Adventurer.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Treasure x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Treasure")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 STORY_UNLOCK_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[4] == ("story",))
 STORY_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {entry[2]}": BASE_ID + 6_000 + entry[6]
                                for entry in STORY_UNLOCK_ENTRIES}

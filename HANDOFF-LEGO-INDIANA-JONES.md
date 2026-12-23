@@ -19,7 +19,7 @@ one of those is a check.
 
 It follows LEGO Batman's design. Choices made without asking the owner, so change them if they disagree:
 - All six Raiders levels start open (Batman opens Hero Chapter 1).
-- True Adventurer counts as reachable in Story.
+- True Adventurer can be reached in Story, but logic waits for a Treasure multiplier (owner's choice, 2026-12-23).
 - Indiana Jones and Satipo are never items, as the game starts with them. They bring the whip and the shovel.
 - The five hidden Star Wars characters are checks.
 - Bonus Levels off also removes the checks that need Young Indy finished (Young Indy, Boy Scout, Fedora).

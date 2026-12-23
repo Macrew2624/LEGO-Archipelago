@@ -12,7 +12,7 @@ from .level_data import (BONUS_LEVELS, BUILDER_LEVELS, GOLD_BRICK_ROOMS, LEVELS,
 GAME_NAME = "LEGO Harry Potter: Years 1-4"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000) and LEGO Indiana Jones (1_234_767_000).
 BASE_ID = 1_234_867_000
-LOGIC_VERSION = 2
+LOGIC_VERSION = 3
 
 LEVEL_LABELS = tuple(f"Year {year}-{chapter} - {name}" for year, chapter, name, *_rest in LEVELS)
 # All of Year 1 is open from the start, like Raiders in LEGO Indiana Jones, so that solo seeds have enough early
@@ -67,6 +67,11 @@ TOKEN_LOCATION_NAMES = {
 TOKEN_LOCATION_TABLE = {TOKEN_LOCATION_NAMES[entry[0]]: BASE_ID + 3_000 + entry[1] for entry in RANDOMIZED}
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[1] for entry in RANDOMIZED}
 EXTRA_LOCATION_TABLE = {f"Purchase Extra: {extra[0]}": BASE_ID + 5_000 + extra[2] for extra in EXTRAS}
+# The stud multipliers. Logic expects one before any True Wizard.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Score x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Score")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 RED_BRICK_LOCATION_TABLE = {f"{extra[5]} - Red Brick ({extra[0]})": BASE_ID + 5_100 + extra[2]
                             for extra in EXTRAS if extra[4] is not None}
 LESSON_LOCATION_TABLE = {f"Lesson - {name}": BASE_ID + 5_200 + bit for name, _label, bit in LESSONS}

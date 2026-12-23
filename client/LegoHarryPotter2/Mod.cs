@@ -116,7 +116,7 @@ public class Mod : ModBase // <= Do not Remove.
                     },
                     _lifetime.Token);
                 await connection.ReplayLocationChecksAsync(_checkStore.Locations, _lifetime.Token);
-                Log($"Local check progress: {_checkStore.Locations.Count}/{_serverLocations?.Count ?? GameData.LocationNames.Count} checks recorded.");
+                Log($"Local check progress: {_checkStore.Locations.Count(id => _serverLocations?.Contains(id) != false)}/{_serverLocations?.Count ?? GameData.LocationNames.Count} checks recorded.");
                 LogReceivedState();
                 if (IsGoalComplete())
                     await connection.ReportGoalCompletionAsync(_lifetime.Token);
@@ -188,6 +188,8 @@ public class Mod : ModBase // <= Do not Remove.
     internal async Task ReportLocationCheckAsync(long locationId, CancellationToken cancellationToken = default)
     {
         if (!await _checkStore.AddLocationAsync(locationId, cancellationToken)) return;
+        // Saved, but not in this seed because of its options, such as a token with Character Tokens off.
+        if (_serverLocations?.Contains(locationId) == false) return;
         var locationName = GameData.LocationNames.TryGetValue(locationId, out var name) ? name : $"location {locationId}";
         await _connectionLock.WaitAsync(cancellationToken);
         try
@@ -225,7 +227,7 @@ public class Mod : ModBase // <= Do not Remove.
                 Count(reported, GameData.TrueWizardLocations) >= Needed(options.TrueWizardPercentage, GameData.TrueWizardLocations.Length) &&
                 Count(reported, GameData.ShopLocations) >= Needed(options.CharactersShopPercentage, GameData.ShopLocations.Length) &&
                 Count(reported, GameData.ExtraLocations) >= Needed(options.ExtrasShopPercentage, GameData.ExtraLocations.Length),
-            // The server's list follows the slot's options (bonus levels on or off); it is always known once connected.
+            // The server's list follows the slot's options (bonus levels and tokens on or off); it is always known once connected.
             _ => _serverLocations is { } serverLocations && serverLocations.All(reported.Contains),
         };
     }

@@ -165,7 +165,7 @@ The Batman client, suit unlock checks and relaxed villain level rule are on `mai
   Brick, Citizen in Peril), True Hero, Characters shop purchases, Red Brick Extras purchases, Story
   character unlocks and two bonus levels (option). Items are Level Unlocks (hero and villain in one pool,
   with all of Hero Chapter 1 open at the start), Free Play Unlocks, the 8 special suits, and every character and vehicle except
-  Batman and Robin. The goals and options mirror TCS. True Hero counts as reachable in Story, and Hero Chapter 1
+  Batman and Robin. The goals and options mirror TCS. True Hero can be reached in Story, but logic waits for a Score multiplier (2026-12-23), and Hero Chapter 1
   starts open (owner's choices: with only Hero 1-1 open, solo seeds often failed to fill).
 - **Generation:** works alongside TCS (10 of 10 seeds) and alone. `lego_batman.apworld` is installed in
   `C:\ProgramData\Archipelago\custom_worlds`.

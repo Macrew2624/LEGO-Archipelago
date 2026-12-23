@@ -65,9 +65,14 @@ def room_index(position: int) -> int:
     return 403 - position if position > 14 else 402 - position
 
 
+def year_name(year: int) -> str:
+    """The files number the second part of Year 7 as 8."""
+    return "Year 7 Part 2" if year == 8 else f"Year {year}"
+
+
 def room_name(lines: list[str]) -> str:
     year, rest = re.fullmatch(r"(\d)(.+)", value(lines, "file")).groups()
-    return f"Year {year} {ROOM_NAMES.get(rest) or re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', rest)}"
+    return f"{year_name(int(year))} {ROOM_NAMES.get(rest) or re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', rest)}"
 
 
 def read_character(game: pathlib.Path, file: str, directory: str = "") -> dict:
@@ -178,7 +183,7 @@ def main() -> None:
                  "LEGO Harry Potter: Years 5-7 levels, from LEVELS/AREAS.TXT and LEVELS/LEVELS.TXT.\n\n"
                  "LEVELS: (year, chapter, English name, area file, area index, ids of the three characters whose tokens are\n"
                  "in it). The area index is the position in AREAS.TXT, which numbers the save data's area records. The game\n"
-                 "calls the second part of Year 7 Year 8.\n"
+                 "numbers the second part of Year 7 as 8.\n"
                  "BONUS_LEVELS: (name, area file, area index).\n"
                  "GOLD_BRICK_ROOMS, STUDENT_ROOMS: (name, room index) of each hub room with a Gold Brick or Student in Peril.\n"
                  "The room index is the game's own, which is not the position in LEVELS.TXT.\n"

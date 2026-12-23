@@ -5,8 +5,8 @@ games here. The game client is a Reloaded-II mod that has only been tested on th
 
 ## Checks
 
-- **Story:** completing each of the 24 levels, and reaching True Wizard in each. Logic counts True Wizard as
-  reachable in Story.
+- **Story:** completing each of the 24 levels, and reaching True Wizard in each. Logic expects True Wizard only once you have a Score multiplier
+  (Score x2 to x10), or can buy one if Randomize Extras is off.
 - **Level collectibles:** four House Crest pieces, a Student in Peril and three character tokens in every level.
 - **Hogwarts and London collectibles:** 37 Gold Bricks, 26 Students in Peril and 20 Red Bricks, each named after its
   room, and 95 character tokens.
@@ -45,4 +45,5 @@ house, and Voldemort's or Tom Riddle's snake access. Purchases of characters and
 ## Options
 
 Goal (All Checks, Story Levels, Percentages), the four Percentages sliders (House Crest pieces, True Wizard,
-Characters shop, Extras), Randomize Extras (on by default), Open Levels and Bonus Levels.
+Characters shop, Extras), Randomize Extras (on by default), Open Levels, Bonus Levels and Character
+Tokens. Turning Character Tokens off removes the token checks; you still need a token to buy its character.

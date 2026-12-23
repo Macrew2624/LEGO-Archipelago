@@ -92,7 +92,8 @@ class LegoBatmanWorld(World):
             # No rule needs a character or vehicle without a gating ability.
             classification = ItemClassification.useful
         elif name in EXTRA_ITEM_TABLE:
-            classification = ItemClassification.useful
+            classification = ItemClassification.progression if name in MULTIPLIER_ITEMS else \
+                ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
         else:
@@ -130,7 +131,7 @@ class LegoBatmanWorld(World):
         player = self.player
         required = LEVEL_UNLOCK_NAMES if self.options.bundle_mode_unlocks else (*LEVEL_UNLOCK_NAMES,
                                                                                 *FREE_PLAY_UNLOCK_NAMES)
-        return state.has_all(required, player) and self.has_all_abilities(state) and all(
+        return state.has_all(required, player) and self.has_all_abilities(state) and self.has_multiplier(state) and all(
             state.has_any(p, player) for providers in VEHICLE_ABILITY_PROVIDERS.values() for p in providers)
 
     def shop_rule(self, unlock: tuple):
@@ -153,13 +154,20 @@ class LegoBatmanWorld(World):
             raise ValueError(f"Unhandled shop unlock {unlock}")
         return lambda state: self.hero_chapter_complete(state) and condition(state)
 
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
+
     def set_rules(self) -> None:
         for index, label in enumerate(LEVEL_LABELS):
-            # True Hero's stud target can be reached in Story mode (owner's choice, 2026-12-21), which also
-            # gives solo seeds more early checks.
-            for suffix in ("Story Completion", "True Hero"):
-                self.get_location(f"{label} - {suffix}").access_rule = \
-                    lambda state, i=index: self.level_open(state, i)
+            self.get_location(f"{label} - Story Completion").access_rule = \
+                lambda state, i=index: self.level_open(state, i)
+            # True Hero's stud target can be reached in Story mode (owner's choice, 2026-12-21), but logic waits for a
+            # multiplier (owner's choice, 2026-12-23).
+            self.get_location(f"{label} - True Hero").access_rule = \
+                lambda state, i=index: self.level_open(state, i) and self.has_multiplier(state)
             suffixes = [f"Minikit {n}" for n in range(1, 11)] + ["Red Brick"]
             if LEVELS[index][8]:
                 suffixes.append("Citizen in Peril")
@@ -232,10 +240,11 @@ class LegoBatmanWorld(World):
         ]
 
         def goal_reached(state) -> bool:
-            # A level's ten Minikits share one rule (Free Play), as do Story and True Hero (the level open).
+            # A level's ten Minikits share one rule (Free Play), and True Hero needs the level open and a multiplier.
             if minikits_needed and 10 * sum(self.can_free_play(state, i) for i in levels) < minikits_needed:
                 return False
-            if true_hero_needed and sum(self.level_open(state, i) for i in levels) < true_hero_needed:
+            if true_hero_needed and not (self.has_multiplier(state) and sum(
+                    self.level_open(state, i) for i in levels) >= true_hero_needed):
                 return False
             return all(sum(location.can_reach(state) for location in locations) >= count
                        for locations, count in shop_groups)

@@ -6,7 +6,8 @@ games here. The game client is a Reloaded-II mod that has not been tested in the
 ## Checks
 
 - **Levels:** Story Completion and True Jedi in each of the 22 levels, and their ten minikits each. Castle of Doom and
-  Hostage Crisis are included.
+  Hostage Crisis are included. Logic expects True Jedi only once you have a Score multiplier
+  (Score x2 to x10), or can buy one if Randomize Extras is off.
 - **Hub:** 18 Red Bricks.
 - **Purchases:** 105 characters and vehicles, and 18 Extras.
 - **Level Completion - Unlock X:** the 46 characters and vehicles that you get by completing a level. If several levels

@@ -1,6 +1,6 @@
 # Hand-off: LEGO Harry Potter: Years 5-7
 
-Last updated 2026-12-22. The world generates, and the client builds and is installed in Reloaded-II's `Mods` folder.
+Last updated 2026-12-23. The world generates, and the client builds and is installed in Reloaded-II's `Mods` folder.
 **The client has never run in the game**, and no save has been made yet. The game was started once, without the mod, to
 copy its memory at the title screen.
 
@@ -12,6 +12,9 @@ copy its memory at the title screen.
 - **Seeds:** 77 generated without a failure: 24 with default options, 8 each with Story Levels, random Percentages, Open
   Levels, Extras off, Bonus Levels off and all three of those switched together, and 5 with all seven games. 735 checks by
   default, 734 without the bonus level.
+- **Seeds with a multiplier needed for True statuses (2026-12-23):** 304 more over all seven games, 20 of each with default options and
+  20 of each Harry Potter game without tokens (535 checks here, 502 in Years 1-4). In the 268 with Extras as items, no
+  playthrough had a True status before a multiplier.
 - **Client logic:** 8,327 assertions on a simulated save, no failures. Each of the 559 save flags gave exactly its own check,
   and all of them with all purchases gave all 735. Level checks waited for their Level Unlock. Each of the 200 characters could be bought
   before, after and without being received, and worked only once received. Items changed only their own bytes. Nothing was written
@@ -61,10 +64,12 @@ It follows Years 1-4. Choices made without asking the owner, so change them if t
 - All six Year 5 levels start open.
 - Harry, Hermione and Ron are never items, but their other outfits are. The player's custom characters are left out.
 - Every collectible needs one character for each of 10 abilities, as the files don't say which puzzle needs what.
-- Character tokens and bought spells are checks although they don't count towards 100%.
+- Character tokens and bought spells are checks although they don't count towards 100%. The `character_tokens` option, on by
+  default, can leave the tokens out (owner's choice, 2026-12-23).
+- Logic waits for a Score multiplier before any True Wizard (owner's choice, 2026-12-23).
 - The bonus level, collecting 1,000,000 Studs, needs everything in logic. It has no name in the game's texts, so the check is
   "Bonus Level - 1,000,000 Studs Completion".
-- The second part of Year 7 is "Year 8" in the names, as in the game's files.
+- The second half of Year 7 is "Year 7 Part 2" in the names. The game's files number it 8.
 
 The game counts a character towards its own 100% by the byte that makes it playable. So while the client runs, the
 game's percentage follows the received characters, not the bought ones.

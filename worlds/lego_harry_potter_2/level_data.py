@@ -2,7 +2,7 @@
 
 LEVELS: (year, chapter, English name, area file, area index, ids of the three characters whose tokens are
 in it). The area index is the position in AREAS.TXT, which numbers the save data's area records. The game
-calls the second part of Year 7 Year 8.
+numbers the second part of Year 7 as 8.
 BONUS_LEVELS: (name, area file, area index).
 GOLD_BRICK_ROOMS, STUDENT_ROOMS: (name, room index) of each hub room with a Gold Brick or Student in Peril.
 The room index is the game's own, which is not the position in LEVELS.TXT.
@@ -77,8 +77,8 @@ GOLD_BRICK_ROOMS = (
     ('Year 7 Cafe', 100),
     ('Year 7 Forest', 99),
     ('Year 7 Tent', 98),
-    ('Year 8 Quidditch Trial', 24),
-    ('Year 8 Lakeside Steps', 23),
+    ('Year 7 Part 2 Quidditch Trial', 24),
+    ('Year 7 Part 2 Lakeside Steps', 23),
 )
 
 STUDENT_ROOMS = (
@@ -117,7 +117,7 @@ STUDENT_ROOMS = (
     ('Year 7 Cafe', 100),
     ('Year 7 Forest', 99),
     ('Year 7 Tent', 98),
-    ('Year 8 Lakeside Steps', 23),
+    ('Year 7 Part 2 Lakeside Steps', 23),
 )
 
 TITLE_ROOM = 402

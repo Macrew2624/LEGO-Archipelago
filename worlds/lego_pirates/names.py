@@ -12,7 +12,7 @@ GAME_NAME = "LEGO Pirates of the Caribbean: The Video Game"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000), LEGO Indiana Jones (1_234_767_000),
 # LEGO Harry Potter (1_234_867_000) and LEGO Star Wars III (1_234_967_000).
 BASE_ID = 1_235_067_000
-LOGIC_VERSION = 3
+LOGIC_VERSION = 4
 
 LEVEL_LABELS = tuple(f"{label} - {name}" for label, name, *_rest in LEVELS)
 # The first film is open from the start, so that solo seeds have enough early checks to fill.
@@ -62,6 +62,11 @@ MINIKIT_LOCATION_TABLE = {f"{label} - Minikit {number + 1}": BASE_ID + 3_000 + i
                           for index, label in enumerate(LEVEL_LABELS) for number in range(MINIKITS)}
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[1] for entry in SOLD}
 EXTRA_LOCATION_TABLE = {f"Purchase Extra: {extra[0]}": BASE_ID + 5_000 + extra[2] for extra in EXTRAS}
+# The stud multipliers. Logic expects one before any True Pirate.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Treasure x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Treasure")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 GOLD_BRICK_LOCATION_TABLE = {f"Port - Gold Brick {index + 1}": BASE_ID + 5_100 + index
                              for index in range(len(HUB_GOLD_BRICKS))}
 COMPASS_LOCATION_TABLE = {f"{label} - Compass Item {number + 1}": BASE_ID + 6_000 + index * COMPASS_ITEMS + number

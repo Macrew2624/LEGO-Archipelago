@@ -13,7 +13,7 @@ from .suit_data import SUITS
 GAME_NAME = "LEGO Batman: The Videogame"
 # Distinct from TCS (1_234_567_000 and up), so both games can share one multiworld.
 BASE_ID = 1_234_667_000
-LOGIC_VERSION = 5  # 2 added the suit unlock checks, 3 the five shop Extras that need no Red Brick, 4 the Hints, 5 randomized Extras.
+LOGIC_VERSION = 6  # 2 added the suit unlock checks, 3 the five shop Extras that need no Red Brick, 4 the Hints, 5 randomized Extras, 6 multipliers before True Hero.
 
 
 def level_label(index: int) -> str:
@@ -95,6 +95,11 @@ SHOP_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[6] is not None)
 SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[7] for entry in SHOP_ENTRIES}
 EXTRA_LOCATION_TABLE = {f"Purchase {name}": BASE_ID + 5_000 + table_index
                         for name, _id, table_index, _rest in (*RED_BRICK_EXTRAS, *SHOP_EXTRAS)}
+# The stud multipliers. Logic expects one before any True Hero.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Score x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Score")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 STORY_UNLOCK_ENTRIES = tuple(entry for entry in RANDOMIZED if entry[5] == ("story",))
 STORY_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {entry[2]}": BASE_ID + 6_000 + entry[7]
                                for entry in STORY_UNLOCK_ENTRIES}

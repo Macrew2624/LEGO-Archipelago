@@ -12,7 +12,7 @@ GAME_NAME = "LEGO Star Wars III: The Clone Wars"
 # Distinct from TCS (1_234_567_000 and up), LEGO Batman (1_234_667_000), LEGO Indiana Jones (1_234_767_000) and
 # LEGO Harry Potter (1_234_867_000).
 BASE_ID = 1_234_967_000
-LOGIC_VERSION = 3
+LOGIC_VERSION = 4
 
 LEVEL_LABELS = tuple(f"{label} - {name}" for label, name, *_rest in LEVELS)
 # The Prologue and Ventress' story are open from the start, so that solo seeds have enough early checks to fill.
@@ -66,6 +66,11 @@ SHOP_LOCATION_TABLE = {f"Purchase {entry[2]}": BASE_ID + 4_000 + entry[1] for en
 STORY_UNLOCK_LOCATION_TABLE = {f"Level Completion - Unlock {entry[2]}": BASE_ID + 8_000 + entry[1]
                                for entry in STORY_UNLOCK_ENTRIES}
 EXTRA_LOCATION_TABLE = {f"Purchase Extra: {extra[0]}": BASE_ID + 5_000 + extra[2] for extra in EXTRAS}
+# The stud multipliers. Logic expects one before any True Jedi.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Score x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_LOCATION_TABLE if name.rpartition(" ")[0].endswith("Score")
+                             and name.rpartition(" ")[2].startswith("x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 RED_BRICK_LOCATION_TABLE = {f"Hub - Red Brick ({extra[0]})": BASE_ID + 5_100 + extra[2] for extra in EXTRAS}
 SPACE_MISSION_LOCATION_TABLE = {f"{planet} - Space Mission": BASE_ID + 6_000 + index
                                 for index, planet in enumerate(PLANETS)}

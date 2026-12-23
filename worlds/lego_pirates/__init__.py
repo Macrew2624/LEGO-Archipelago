@@ -74,7 +74,8 @@ class LegoPiratesWorld(World):
             # No rule needs a character without a gating ability.
             classification = ItemClassification.useful
         elif name in EXTRA_ITEM_TABLE:
-            classification = ItemClassification.useful
+            classification = ItemClassification.progression if name in MULTIPLIER_ITEMS else \
+                ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
         else:
@@ -96,15 +97,21 @@ class LegoPiratesWorld(World):
 
     def has_everything(self, state) -> bool:
         """Every item any rule reads: holding these reaches every location."""
-        return self.has_every_level(state) and self.has_all_abilities(state)
+        return self.has_every_level(state) and self.has_all_abilities(state) and self.has_multiplier(state)
+
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
 
     def set_rules(self) -> None:
         def set_rule(name, rule):
             self.get_location(name).access_rule = rule
 
         for index, label in enumerate(LEVEL_LABELS):
-            for suffix in ("Story Completion", "True Pirate"):
-                set_rule(f"{label} - {suffix}", lambda state, i=index: self.level_open(state, i))
+            set_rule(f"{label} - Story Completion", lambda state, i=index: self.level_open(state, i))
+            set_rule(f"{label} - True Pirate", lambda state, i=index: self.level_open(state, i) and self.has_multiplier(state))
             for kind, count in (("Minikit", MINIKITS), ("Compass Item", COMPASS_ITEMS)):
                 for number in range(count):
                     set_rule(f"{label} - {kind} {number + 1}", lambda state, i=index: self.can_free_play(state, i))

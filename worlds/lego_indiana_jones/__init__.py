@@ -81,7 +81,8 @@ class LegoIndianaJonesWorld(World):
             # No rule needs a character without a gating ability.
             classification = ItemClassification.useful
         elif name in EXTRA_ITEM_TABLE:
-            classification = ItemClassification.useful
+            classification = ItemClassification.progression if name in MULTIPLIER_ITEMS else \
+                ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
         else:
@@ -111,16 +112,23 @@ class LegoIndianaJonesWorld(World):
 
     def has_everything(self, state) -> bool:
         """Every item any rule reads: holding these reaches every location."""
-        return all(self.can_free_play(state, index) for index in range(len(LEVELS)))
+        return all(self.can_free_play(state, index) for index in range(len(LEVELS))) and self.has_multiplier(state)
+
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
 
     def set_rules(self) -> None:
         def set_rule(name, rule):
             self.get_location(name).access_rule = rule
 
         for index, label in enumerate(LEVEL_LABELS):
+            set_rule(f"{label} - Story Completion", lambda state, i=index: self.level_open(state, i))
             # True Adventurer has its own, lower Story target in the level files, so Story can reach it.
-            for suffix in ("Story Completion", "True Adventurer"):
-                set_rule(f"{label} - {suffix}", lambda state, i=index: self.level_open(state, i))
+            set_rule(f"{label} - True Adventurer",
+                     lambda state, i=index: self.level_open(state, i) and self.has_multiplier(state))
             for suffix in (*(f"Artefact Piece {n}" for n in range(1, 11)), "Parcel"):
                 set_rule(f"{label} - {suffix}", lambda state, i=index: self.can_free_play(state, i))
         for name, index in STAR_WARS_LOCATIONS.items():
@@ -182,10 +190,11 @@ class LegoIndianaJonesWorld(World):
                 shop_groups.append((locations, count))
 
         def goal_reached(state) -> bool:
-            # A level's ten Artefact Pieces share one rule, as do Story and True Adventurer.
+            # A level's ten Artefact Pieces share one rule. True Adventurer needs the level open and a multiplier.
             if artefacts_needed and 10 * sum(self.can_free_play(state, i) for i in levels) < artefacts_needed:
                 return False
-            if adventurer_needed and sum(self.level_open(state, i) for i in levels) < adventurer_needed:
+            if adventurer_needed and not (self.has_multiplier(state) and sum(
+                    self.level_open(state, i) for i in levels) >= adventurer_needed):
                 return False
             return all(sum(location.can_reach(state) for location in locations) >= count
                        for locations, count in shop_groups)

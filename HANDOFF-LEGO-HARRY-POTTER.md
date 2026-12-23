@@ -59,10 +59,11 @@ It follows the other worlds. Choices made without asking the owner, so change th
   at once, while that save is loaded.
 - **No Free Play Unlocks**, for the same reason: hiding a level's completion would affect the year choice.
 - All six Year 1 levels start open.
-- True Wizard counts as reachable in Story.
+- True Wizard can be reached in Story, but logic waits for a Score multiplier (owner's choice, 2026-12-23).
 - Harry, Hermione and Ron are never items. The player's custom characters are left out.
 - Every collectible needs one character for each of 10 abilities, as the files don't say which puzzle needs what.
-- Character tokens and bought spells are checks although they don't count towards 100%.
+- Character tokens and bought spells are checks although they don't count towards 100%. The `character_tokens` option, on by
+  default, can leave the tokens out (owner's choice, 2026-12-23).
 
 The game's completion counter adds up to 688 points, and its Gold Bricks to 200. Everything they count is a check, though
 two that share a check (True Wizard in Story and in Free Play) count once. The "year" points are the four big builds;

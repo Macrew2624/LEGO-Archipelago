@@ -14,7 +14,7 @@ internal readonly record struct LevelInfo(int Area, long Story, long TrueJedi, l
 internal static class GameData
 {
     public const string GameName = "LEGO Star Wars III: The Clone Wars";
-    public const int LogicVersion = 3;
+    public const int LogicVersion = 4;
     public const int Minikits = 10;
 
     public static readonly LevelInfo[] Levels =

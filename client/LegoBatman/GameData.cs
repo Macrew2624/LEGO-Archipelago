@@ -17,7 +17,7 @@ internal static class GameData
 {
     public const string GameName = "LEGO Batman: The Videogame";
     public const long BaseId = 1234667000L;
-    public const int LogicVersion = 5;
+    public const int LogicVersion = 6;
     public const int LevelCount = 30;
 
     public static readonly string[] LevelLabels =

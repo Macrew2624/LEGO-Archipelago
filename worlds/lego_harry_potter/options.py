@@ -55,6 +55,12 @@ class BonusLevels(DefaultOnToggle):
     display_name = "Bonus Levels"
 
 
+class CharacterTokens(DefaultOnToggle):
+    """Add a check for finding each character's token. Without it, you still need the token to buy the character, which
+    is a check of its own. Tokens don't count towards the game's 100%."""
+    display_name = "Character Tokens"
+
+
 class RandomizeExtras(DefaultOnToggle):
     """Shuffle the 24 Extras into the item pool. Buying one is still a check, but the Extra itself only works once its
     item arrives."""
@@ -70,4 +76,5 @@ class LegoHarryPotterOptions(PerGameCommonOptions):
     extras_shop_percentage: ExtrasShopPercentage
     open_levels: OpenLevels
     bonus_levels: BonusLevels
+    character_tokens: CharacterTokens
     randomize_extras: RandomizeExtras

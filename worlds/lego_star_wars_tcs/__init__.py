@@ -250,6 +250,10 @@ ALL_LOCATION_TABLE = {
 # Extras as items: the item id is the Extra's shop slot, which is also its bit in the game's
 # unlocked-Extras array.
 EXTRA_ITEM_TABLE = {f"Extra: {name}": BASE_ID + 700 + slot for name, slot, _chapter in EXTRA_SHOP_PURCHASES}
+# The stud multipliers. Logic expects one before any True Jedi.
+MULTIPLIER_ITEMS = tuple(name for name in EXTRA_ITEM_TABLE if name.startswith("Extra: Score x"))
+MULTIPLIER_LOCATIONS = tuple(name for name in EXTRA_SHOP_PURCHASE_LOCATION_TABLE if name.startswith("Purchase Score x"))
+assert len(MULTIPLIER_ITEMS) == len(MULTIPLIER_LOCATIONS) == 5
 
 # Free Play and Challenge let the player switch only between unlocked characters, and the client keeps
 # every randomized character locked until its item arrives. Qui-Gon Jinn and Obi-Wan Kenobi are always
@@ -378,12 +382,19 @@ class TCSWorld(World):
             self.options.bundle_mode_unlocks or state.has_any(
                 (FREE_PLAY_UNLOCK_NAMES[chapter_index], CHALLENGE_UNLOCK_NAMES[chapter_index]), player))
 
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
+
     def gold_brick_count(self, state) -> int:
-        """Gold Bricks logic can count on: Story, plus True Jedi and Minikits in Free Play, per chapter.
+        """Gold Bricks logic can count on: Story, plus Minikits and (with a multiplier) True Jedi in Free Play, per chapter.
         Challenge and bonus-level bricks are left out, which only makes doors open later in logic."""
+        free_play_bricks = 2 if self.has_multiplier(state) else 1
         return sum(
             (1 if self.has_counted_story_completion(state, index) else 0)
-            + (2 if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0)
+            + (free_play_bricks if self.can_play_mode(state, index, FREE_PLAY_UNLOCK_NAMES[index]) else 0)
             for index in range(len(CHAPTER_ENTRIES)))
 
     def has_all_abilities(self, state, include_vehicles: bool = False) -> bool:
@@ -434,9 +445,12 @@ class TCSWorld(World):
         for index, chapter_unlock in enumerate(CHAPTER_UNLOCK_NAMES):
             self.get_location(f"{chapter_label(index)} - Story Completion").access_rule = \
                 lambda state, item=chapter_unlock: state.has(item, player)
-            for suffix in (*[f"Minikit {minikit}" for minikit in range(1, 11)], "True Jedi", "Power Brick"):
+            for suffix in (*[f"Minikit {minikit}" for minikit in range(1, 11)], "Power Brick"):
                 self.get_location(f"{chapter_label(index)} - {suffix}").access_rule = \
                     lambda state, i=index: self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i])
+            self.get_location(f"{chapter_label(index)} - True Jedi").access_rule = \
+                lambda state, i=index: self.can_play_mode(state, i, FREE_PLAY_UNLOCK_NAMES[i]) \
+                and self.has_multiplier(state)
             self.get_location(f"{chapter_label(index)} - Challenge Completion").access_rule = \
                 lambda state, i=index: self.can_play_mode(state, i, CHALLENGE_UNLOCK_NAMES[i])
 
@@ -468,7 +482,7 @@ class TCSWorld(World):
             location = self.get_location(name)
             if item_id == "naboostarfighter":
                 # Anakin's Flight is behind the 30 Gold Brick door in the Cantina Bonus room. Each chapter
-                # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play. The client
+                # gives one Gold Brick for Story and two more (True Jedi, Minikits) in Free Play (see gold_brick_count). The client
                 # clears a chapter's completion byte until its Free Play or Challenge Unlock arrives, so the
                 # Story brick may not count in game before then; only count it once either unlock is held.
                 location.access_rule = lambda state: self.gold_brick_count(state) >= 30
@@ -496,8 +510,8 @@ class TCSWorld(World):
         if name in VEHICLE_UNLOCK_ITEM_TABLE:
             return TCSItem(name, ItemClassification.progression, VEHICLE_UNLOCK_ITEM_TABLE[name], self.player)
         if name in EXTRA_ITEM_TABLE:
-            # Extras change how the game plays but no location needs one.
-            return TCSItem(name, ItemClassification.useful, EXTRA_ITEM_TABLE[name], self.player)
+            # Only the multipliers are in any rule.
+            return TCSItem(name, ItemClassification.progression if name in MULTIPLIER_ITEMS else ItemClassification.useful, EXTRA_ITEM_TABLE[name], self.player)
         try:
             code, classification = ITEM_TABLE[name]
         except KeyError as error:
@@ -524,7 +538,7 @@ class TCSWorld(World):
                 "super_stories": bool(self.options.super_stories),
                 "bounty_missions": bool(self.options.bounty_missions),
                 "gold_brick_purchases": bool(self.options.gold_brick_purchases),
-                "total_checks": len(self.enabled_location_table()), "logic_version": 24}
+                "total_checks": len(self.enabled_location_table()), "logic_version": 25}
 
     def set_completion_condition(self) -> None:
         player = self.player
@@ -537,7 +551,7 @@ class TCSWorld(World):
         if goal == Goal.option_percentages:
             self.set_percentage_completion_condition()
             return
-        # Every check. Every access rule needs only chapter and mode unlocks, ability providers and (for
+        # Every check. Every access rule needs only chapter and mode unlocks, ability providers, a multiplier and (for
         # bounty missions) the six bounty hunters, so holding all of them reaches every location. Checking the items directly avoids hundreds of
         # reachability checks on each sweep.
         required = CHAPTER_UNLOCK_NAMES
@@ -545,7 +559,7 @@ class TCSWorld(World):
             required = (*required, *FREE_PLAY_UNLOCK_NAMES, *CHALLENGE_UNLOCK_NAMES)
         if self.options.bounty_missions:
             required = (*required, *BOUNTY_HUNTER_PARTY)
-        self.multiworld.completion_condition[player] = lambda state: state.has_all(required, player) and all(
+        self.multiworld.completion_condition[player] = lambda state: state.has_all(required, player) and self.has_multiplier(state) and all(
             state.has_any(providers, player) for providers in ALL_ABILITY_PROVIDERS)
 
     def set_percentage_completion_condition(self) -> None:

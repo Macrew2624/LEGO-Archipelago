@@ -45,9 +45,12 @@ class LegoHarryPotter2World(World):
     location_name_to_id = ALL_LOCATION_TABLE
 
     def enabled_location_table(self) -> dict[str, int]:
-        if self.options.bonus_levels:
-            return dict(ALL_LOCATION_TABLE)
-        return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in BONUS_LOCATION_TABLE}
+        excluded = {}
+        if not self.options.bonus_levels:
+            excluded |= BONUS_LOCATION_TABLE
+        if not self.options.character_tokens:
+            excluded |= TOKEN_LOCATION_TABLE
+        return {name: code for name, code in ALL_LOCATION_TABLE.items() if name not in excluded}
 
     def create_regions(self) -> None:
         menu = Region("Menu", self.player, self.multiworld)
@@ -80,7 +83,8 @@ class LegoHarryPotter2World(World):
             # No rule needs a character without a gating ability.
             classification = ItemClassification.useful
         elif name in EXTRA_ITEM_TABLE:
-            classification = ItemClassification.useful
+            classification = ItemClassification.progression if name in MULTIPLIER_ITEMS else \
+                ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
         else:
@@ -99,21 +103,31 @@ class LegoHarryPotter2World(World):
 
     def has_everything(self, state) -> bool:
         """Every item any rule reads: holding these reaches every location."""
-        return state.has_all(LEVEL_UNLOCK_NAMES, self.player) and self.has_all_abilities(state)
+        return state.has_all(LEVEL_UNLOCK_NAMES, self.player) and self.has_all_abilities(state) \
+            and self.has_multiplier(state)
+
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
 
     def set_rules(self) -> None:
         def set_rule(name, rule):
             self.get_location(name).access_rule = rule
 
         for index, label in enumerate(LEVEL_LABELS):
-            for suffix in ("Story Completion", "True Wizard"):
-                set_rule(f"{label} - {suffix}", lambda state, i=index: self.level_open(state, i))
+            set_rule(f"{label} - Story Completion", lambda state, i=index: self.level_open(state, i))
+            set_rule(f"{label} - True Wizard", lambda state, i=index: self.level_open(state, i) and self.has_multiplier(state))
             for suffix in (*(f"House Crest Piece {n + 1}" for n in range(CREST_PIECES)), "Student in Peril"):
                 set_rule(f"{label} - {suffix}", lambda state, i=index: self.can_free_play(state, i))
 
         # The shop only sells a character whose token was found, so a purchase needs what its token needs.
         for entry in RANDOMIZED:
-            for name in (TOKEN_LOCATION_NAMES[entry[0]], f"Purchase {entry[2]}"):
+            names = [f"Purchase {entry[2]}"]
+            if self.options.character_tokens:
+                names.append(TOKEN_LOCATION_NAMES[entry[0]])
+            for name in names:
                 if entry[0] in TOKEN_LEVELS:
                     set_rule(name, lambda state, i=TOKEN_LEVELS[entry[0]]: self.can_free_play(state, i))
                 else:
@@ -168,6 +182,7 @@ class LegoHarryPotter2World(World):
             "extras_shop_percentage": self.options.extras_shop_percentage.value,
             "open_levels": bool(self.options.open_levels),
             "bonus_levels": bool(self.options.bonus_levels),
+            "character_tokens": bool(self.options.character_tokens),
             "randomize_extras": bool(self.options.randomize_extras),
             "starting_levels": list(STARTING_LEVEL_INDICES),
             "level_count": len(LEVELS),

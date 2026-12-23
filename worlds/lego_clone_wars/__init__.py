@@ -74,7 +74,8 @@ class LegoCloneWarsWorld(World):
             # No rule needs a character without a gating ability.
             classification = ItemClassification.useful
         elif name in EXTRA_ITEM_TABLE:
-            classification = ItemClassification.useful
+            classification = ItemClassification.progression if name in MULTIPLIER_ITEMS else \
+                ItemClassification.useful
         elif name in FILLER_ITEMS:
             classification = ItemClassification.filler
         else:
@@ -95,17 +96,26 @@ class LegoCloneWarsWorld(World):
         # How the hub opens the two bonus levels is not known, so they count as Free Play.
         return self.can_free_play(state, index) if index in BONUS_LEVEL_INDICES else self.level_open(state, index)
 
+    def can_complete_every_level(self, state) -> bool:
+        return state.has_all(LEVEL_UNLOCK_NAMES, self.player) and self.has_all_abilities(state)
+
     def has_everything(self, state) -> bool:
         """Every item any rule reads: holding these reaches every location."""
-        return state.has_all(LEVEL_UNLOCK_NAMES, self.player) and self.has_all_abilities(state)
+        return self.can_complete_every_level(state) and self.has_multiplier(state)
+
+    def has_multiplier(self, state) -> bool:
+        """A stud multiplier that works: a received one, or, if Extras are not items, one that can be bought."""
+        if self.options.randomize_extras:
+            return state.has_any(MULTIPLIER_ITEMS, self.player)
+        return any(self.get_location(name).access_rule(state) for name in MULTIPLIER_LOCATIONS)
 
     def set_rules(self) -> None:
         def set_rule(name, rule):
             self.get_location(name).access_rule = rule
 
         for index, label in enumerate(LEVEL_LABELS):
-            for suffix in ("Story Completion", "True Jedi"):
-                set_rule(f"{label} - {suffix}", lambda state, i=index: self.can_complete(state, i))
+            set_rule(f"{label} - Story Completion", lambda state, i=index: self.can_complete(state, i))
+            set_rule(f"{label} - True Jedi", lambda state, i=index: self.can_complete(state, i) and self.has_multiplier(state))
             for number in range(MINIKITS):
                 set_rule(f"{label} - Minikit {number + 1}", lambda state, i=index: self.can_free_play(state, i))
 
@@ -142,9 +152,10 @@ class LegoCloneWarsWorld(World):
     def set_completion_condition(self) -> None:
         if self.options.goal.value == Goal.option_percentages:
             self.set_percentage_completion_condition()
+        elif self.options.goal.value == Goal.option_story_levels:
+            self.multiworld.completion_condition[self.player] = self.can_complete_every_level
         else:
-            # All Checks and Story Levels: the bonus levels make the story need everything too. Checking items avoids
-            # hundreds of reachability checks per sweep.
+            # Checking items avoids hundreds of reachability checks per sweep.
             self.multiworld.completion_condition[self.player] = self.has_everything
 
     def set_percentage_completion_condition(self) -> None:
