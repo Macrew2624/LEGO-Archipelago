@@ -279,8 +279,7 @@ Ground rules the owner set:
 
 - The item "Clone Trooper (Episode III)" is really Commander Cody. Rename it before long seeds start
   (a rename breaks seeds already in progress).
-- `worlds/lego_star_wars_tcs.apworld` (a stale build) and `worlds/lego_star_wars_tcs/generation-player/`
-  are tracked in git. Builds now go to `build-output/`, so the tracked `.apworld` can probably be removed.
+- `worlds/lego_star_wars_tcs/generation-player/` is tracked in git.
 - Untested in game: the goal for the `story_chapters` and `percentages` options, bundled mode unlocks, bonus-level and
   episode-bonus detection, and randomized Extras (three hand-converted addresses).
 - Bounty Hunter missions aren't checks yet: nobody knows where the game stores their completion.

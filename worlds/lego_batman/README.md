@@ -2,7 +2,7 @@
 
 An Archipelago world for LEGO Batman: The Videogame, built like `worlds/lego_star_wars_tcs`. It generates,
 including alongside TCS in one multiworld. The client (`client/LegoBatman`) detects checks and applies items
-in the game, though not every kind has been tested there. `HANDOFF-LEGO-BATMAN.md` at the repository root
+in the game, though not every kind has been tested there. `docs/handoffs/HANDOFF-LEGO-BATMAN.md`
 lists what has.
 
 ## Data

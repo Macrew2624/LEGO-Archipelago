@@ -2,29 +2,31 @@
 
 Archipelago worlds and Reloaded II clients for LEGO games, so several of them can be randomized together in one multiworld. Each game has its own `.apworld` and its own Reloaded II mod.
 
-[CHECKS.md](CHECKS.md) lists every check in every game, and which settings change it.
+[docs/CHECKS.md](docs/CHECKS.md) lists every check in every game, and which settings change it.
 
-To add another game, follow [ADDING-A-GAME.md](ADDING-A-GAME.md).
+To add another game, follow [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md).
 
 ## Project layout
 
 | Game | World | Client | Status |
 |---|---|---|---|
 | LEGO Star Wars: The Complete Saga | `worlds/lego_star_wars_tcs/` | `client/LegoStarWarsTCS/` | Playable |
-| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see `HANDOFF-LEGO-BATMAN.md` |
-| LEGO Indiana Jones: The Original Adventures | `worlds/lego_indiana_jones/` | `client/LegoIndianaJones/` | First level tested in game; see `HANDOFF-LEGO-INDIANA-JONES.md` |
-| LEGO Harry Potter: Years 1-4 | `worlds/lego_harry_potter/` | `client/LegoHarryPotter/` | First level tested in game; see `HANDOFF-LEGO-HARRY-POTTER.md` |
-| LEGO Star Wars III: The Clone Wars | `worlds/lego_clone_wars/` | `client/LegoCloneWars/` | Not tested in game yet; see `HANDOFF-LEGO-CLONE-WARS.md` |
-| LEGO Pirates of the Caribbean: The Video Game | `worlds/lego_pirates/` | `client/LegoPirates/` | Not tested in game yet; see `HANDOFF-LEGO-PIRATES.md` |
-| LEGO Harry Potter: Years 5-7 | `worlds/lego_harry_potter_2/` | `client/LegoHarryPotter2/` | Not tested in game yet; see `HANDOFF-LEGO-HARRY-POTTER-2.md` |
-| LEGO Indiana Jones 2: The Adventure Continues | `worlds/lego_indiana_jones_2/` | `client/LegoIndianaJones2/` | Not tested in game yet; see `HANDOFF-LEGO-INDIANA-JONES-2.md` |
-| The LEGO Movie Videogame | `worlds/lego_movie/` | `client/LegoMovie/` | Not tested in game yet; see `HANDOFF-LEGO-MOVIE.md` |
-| LEGO Batman 3: Beyond Gotham | `worlds/lego_batman_3/` | `client/LegoBatman3/` | Not tested in game yet; see `HANDOFF-LEGO-BATMAN-3.md` |
+| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN.md) |
+| LEGO Indiana Jones: The Original Adventures | `worlds/lego_indiana_jones/` | `client/LegoIndianaJones/` | First level tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-INDIANA-JONES.md) |
+| LEGO Harry Potter: Years 1-4 | `worlds/lego_harry_potter/` | `client/LegoHarryPotter/` | First level tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-HARRY-POTTER.md) |
+| LEGO Star Wars III: The Clone Wars | `worlds/lego_clone_wars/` | `client/LegoCloneWars/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CLONE-WARS.md) |
+| LEGO Pirates of the Caribbean: The Video Game | `worlds/lego_pirates/` | `client/LegoPirates/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-PIRATES.md) |
+| LEGO Harry Potter: Years 5-7 | `worlds/lego_harry_potter_2/` | `client/LegoHarryPotter2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-HARRY-POTTER-2.md) |
+| LEGO Indiana Jones 2: The Adventure Continues | `worlds/lego_indiana_jones_2/` | `client/LegoIndianaJones2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-INDIANA-JONES-2.md) |
+| The LEGO Movie Videogame | `worlds/lego_movie/` | `client/LegoMovie/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-MOVIE.md) |
+| LEGO Batman 3: Beyond Gotham | `worlds/lego_batman_3/` | `client/LegoBatman3/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-3.md) |
+| LEGO City Undercover | `worlds/lego_city_undercover/` | `client/LegoCityUndercover/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CITY-UNDERCOVER.md) |
+| LEGO The Lord of the Rings | `worlds/lego_lord_of_the_rings/` | `client/LegoLotr/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-LORD-OF-THE-RINGS.md) |
 
 - `tools/` — data extractors that generate world data from extracted game files, and `build_apworld.py` (`--world <name>`).
   `probe.py <game>` snapshots and compares a game's saves and memory, and `poke.py <game>` edits live progress for testing.
-  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2`, `indy2`, `movie` and `batman3` (snapshots only). Add games in `lego_games.py`.
-- `research/` — notes on addresses and game behavior (game binaries there are never committed).
+  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2`, `indy2`, `movie`, `lotr`, `batman3` and `undercover` (the last two: snapshots only). Add games in `lego_games.py`.
+- `docs/` — how to add a game, the check lists (`CHECKS.md`, `checks/`) and a hand-off file per game (`handoffs/`).
 
 The sections below describe LEGO Star Wars: The Complete Saga.
 

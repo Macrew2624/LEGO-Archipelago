@@ -1,6 +1,6 @@
 # LEGO Star Wars III: The Clone Wars: Archipelago world
 
-Built like `worlds/lego_harry_potter`. `HANDOFF-LEGO-CLONE-WARS.md` at the repository root has the current state,
+Built like `worlds/lego_harry_potter`. `docs/handoffs/HANDOFF-LEGO-CLONE-WARS.md` has the current state,
 the save layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files. Don't edit

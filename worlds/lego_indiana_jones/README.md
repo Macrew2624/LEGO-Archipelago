@@ -1,7 +1,6 @@
 # LEGO Indiana Jones: The Original Adventures: Archipelago world
 
-Built like `worlds/lego_batman`. It generates, and the client (`client/LegoIndianaJones`) has been tested in the game on the first level. `HANDOFF-LEGO-INDIANA-JONES.md`
-at the repository root has the current state, the save layout and the next steps.
+Built like `worlds/lego_batman`. It generates, and the client (`client/LegoIndianaJones`) has been tested in the game on the first level. `docs/handoffs/HANDOFF-LEGO-INDIANA-JONES.md` has the current state, the save layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files. Don't edit
 them by hand:

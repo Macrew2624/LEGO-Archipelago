@@ -1,6 +1,6 @@
 # LEGO Harry Potter: Years 5-7: Archipelago world
 
-Built like `worlds/lego_harry_potter`. `HANDOFF-LEGO-HARRY-POTTER-2.md` at the repository root has the current state,
+Built like `worlds/lego_harry_potter`. `docs/handoffs/HANDOFF-LEGO-HARRY-POTTER-2.md` has the current state,
 the save layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files and `harry2.exe`. Don't edit

@@ -1,6 +1,6 @@
 # LEGO Indiana Jones 2: Archipelago world
 
-Built like `worlds/lego_pirates`. `HANDOFF-LEGO-INDIANA-JONES-2.md` at the repository root has the current state, the save
+Built like `worlds/lego_pirates`. `docs/handoffs/HANDOFF-LEGO-INDIANA-JONES-2.md` has the current state, the save
 layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files. Don't edit

@@ -1,6 +1,6 @@
 # LEGO Batman 3: Beyond Gotham: Archipelago world
 
-Built like `worlds/lego_movie`. `HANDOFF-LEGO-BATMAN-3.md` at the repository root has the current state, the memory
+Built like `worlds/lego_movie`. `docs/handoffs/HANDOFF-LEGO-BATMAN-3.md` has the current state, the memory
 layout and the next steps.
 
 `level_data.py`, `character_data.py`, `extra_data.py` and `hub_data.py` are generated from the extracted game files.

@@ -162,6 +162,14 @@ GAMES = {game.key: game for game in (
                   exe_sha256="A64E6D974915F511687B246DC92394603993D9F8C074710D3D9038947C85F01D")),
     # Its live progress is a list of objects instead of a copy of the save, so there is no block to edit.
     GameProfile("batman3", "LEGO Batman 3: Beyond Gotham", "LEGOBatman3.exe", steam_remote_dir("313690") / "savedgames"),
+    # The first 64-bit game. Its live save block is known, but poke.py and "block" only read 32-bit pointers.
+    GameProfile("undercover", "LEGO City Undercover", "LEGOLCUR_DX11.exe", steam_remote_dir("578330") / "savedgames"),
+    # Found by reading the executable, which is not encrypted. As in "movie", the characters have no fixed indices.
+    GameProfile(
+        "lotr", "LEGO The Lord of the Rings", "LEGOLOTR.exe",
+        ROAMING / "Warner Bros. Interactive Entertainment" / "LEGO The Lord of the Rings" / "SavedGames",
+        SaveBlock(size=0xD3A0, studs=0xAA80, characters=0xCE6C, block_pointer_rva=0x11B86A0, start=0, unlocked=1,
+                  exe_sha256="B8ADDDB3682029FE234A0D9FD91780377F475757CBC7025868C6BE393A4C7A1D")),
 )}
 
 

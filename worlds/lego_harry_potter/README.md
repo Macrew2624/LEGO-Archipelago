@@ -1,6 +1,6 @@
 # LEGO Harry Potter: Years 1-4: Archipelago world
 
-Built like `worlds/lego_indiana_jones`. `HANDOFF-LEGO-HARRY-POTTER.md` at the repository root has the current state,
+Built like `worlds/lego_indiana_jones`. `docs/handoffs/HANDOFF-LEGO-HARRY-POTTER.md` has the current state,
 the save layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files. Don't edit

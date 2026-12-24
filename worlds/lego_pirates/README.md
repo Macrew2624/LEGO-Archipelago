@@ -1,6 +1,6 @@
 # LEGO Pirates of the Caribbean: Archipelago world
 
-Built like `worlds/lego_clone_wars`. `HANDOFF-LEGO-PIRATES.md` at the repository root has the current state, the save
+Built like `worlds/lego_clone_wars`. `docs/handoffs/HANDOFF-LEGO-PIRATES.md` has the current state, the save
 layout and the next steps.
 
 `level_data.py`, `character_data.py` and `extra_data.py` are generated from the extracted game files. Don't edit
