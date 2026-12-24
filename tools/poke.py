@@ -34,6 +34,8 @@ def set_byte(game: GameProfile, offset: int, value: int) -> None:
 
 def unlock_characters(game: GameProfile) -> None:
     block = require_block(game)
+    if not game.character_indices:
+        sys.exit(f"{game.title}: its characters have no fixed places in the save data, so this does not work for it.")
     indices = game.character_indices()
     with open_for_writing(game) as process:
         table = process.block_address() + block.characters

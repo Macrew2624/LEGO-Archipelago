@@ -44,6 +44,13 @@ class GameProfile:
     character_indices: Callable[[], list[int]] | None = None  # save indices of every character and vehicle
 
 
+def steam_remote_dir(app_id: str) -> Path:
+    """Steam's local copy of a game's cloud saves. Its place depends on the Steam account."""
+    steam = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Steam"
+    found = sorted(steam.glob(f"userdata/*/{app_id}/remote"), key=lambda path: path.stat().st_mtime)
+    return found[-1] if found else steam / "userdata" / "0" / app_id / "remote"
+
+
 def load_world_module(world: str, name: str):
     """Loads a world's data module without running the world's Archipelago-only __init__."""
     spec = importlib.util.spec_from_file_location(name, ROOT / "worlds" / world / f"{name}.py")
@@ -146,6 +153,15 @@ GAMES = {game.key: game for game in (
         SaveBlock(size=0x813D0, studs=0x20FC8, characters=0x259B0, block_pointer_rva=0xB08080, start=0, unlocked=0x3F,
                   exe_sha256="B3D3A7871187DBB6BD5D357E93A8153585AC68FBE3A302BAE7E4CCB372D74EDE"),
         indy2_characters),
+    # Found by reading the executable, which is not encrypted. The characters have no fixed indices, as the game hands them out
+    # while it starts, so poke.py cannot unlock them. The saves are in Steam's cloud storage; this is Steam's local copy, for
+    # whichever account used the game last.
+    GameProfile(
+        "movie", "The LEGO Movie Videogame", "LEGOEMMET.exe", steam_remote_dir("267530") / "SavedGames",
+        SaveBlock(size=0xCE90, studs=0x7870, characters=0xC9A0, block_pointer_rva=0x16E9FE8, start=0, unlocked=1,
+                  exe_sha256="A64E6D974915F511687B246DC92394603993D9F8C074710D3D9038947C85F01D")),
+    # Its live progress is a list of objects instead of a copy of the save, so there is no block to edit.
+    GameProfile("batman3", "LEGO Batman 3: Beyond Gotham", "LEGOBatman3.exe", steam_remote_dir("313690") / "savedgames"),
 )}
 
 

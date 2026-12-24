@@ -1,12 +1,12 @@
 # Adding a LEGO game
 
-How to add the next game so that it works like the other eight. Last updated 2026-12-23.
+How to add the next game so that it works like the other ten. Last updated 2026-12-24.
 
 - **Copy from Pirates** (`worlds/lego_pirates`, `client/LegoPirates`). It is the simplest. If the new game has
   something Pirates lacks, look at the game named in the tables below.
 - **Don't copy from The Complete Saga.** It came first and has an older structure.
-- Pirates' client has never run in the game, nor have those of Harry Potter 5-7 and Indiana Jones 2, which are newer. Their design is the one to
-  follow, but their behaviour is unproven.
+- Pirates' client has never run in the game, nor have those of Harry Potter 5-7, Indiana Jones 2, The LEGO
+  Movie and Batman 3, which are newer. Their design is the one to follow, but their behaviour is unproven.
 - If a game needs to break a rule here, write the reason under "Design" in its hand-off file.
 
 ## Rules that never change
@@ -27,14 +27,15 @@ The owner decided the first three.
 
 | Question | Rule | Example |
 |---|---|---|
-| Can a level be locked safely? | If the story leads from level to level, a Level Unlock only **holds back that level's checks** until it arrives. Lock levels only if they are picked freely from a hub and locking has been tried. | Held back: both Harry Potters, Clone Wars, Pirates, Indiana Jones 2. Locked: Batman, Indiana Jones |
+| Can a level be locked safely? | If the story leads from level to level, a Level Unlock only **holds back that level's checks** until it arrives. Lock levels only if they are picked freely from a hub and locking has been tried. | Held back: both Harry Potters, Clone Wars, Pirates, Indiana Jones 2, The LEGO Movie, Batman 3. Locked: Batman, Indiana Jones |
 | Free Play Unlock items? | Only in games that lock levels. Those games also get the Bundle Mode Unlocks option. | Batman, Indiana Jones |
 | Which levels start open? | The first chapter, film or year, so that a solo seed can fill. | Pirates: all of film 1 |
 | Which characters are never items? | Only those the game starts with. The client keeps them unlocked. | Jack and Will |
-| Character given by a level? | If it counts towards 100%, add "Level Completion - Unlock X", sent when a level that gives X is complete. | Clone Wars, Batman |
-| Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All seven newer games |
-| When does logic expect True <title>? | Once the level is open **and** a stud multiplier (x2 to x10) was received. With Extras not items, once one can be bought (`has_multiplier`). | All eight games |
+| Character given by a level? | If it counts towards 100%, add "Level Completion - Unlock X", sent when a level that gives X is complete. | Clone Wars, Batman, The LEGO Movie, Batman 3 |
+| Which collectible needs which ability? | The files rarely say. So every collectible needs one character for each ability the starting characters lack. | All nine newer games |
+| When does logic expect True <title>? | Once the level is open **and** a stud multiplier (x2 to x10) was received. With Extras not items, once one can be bought (`has_multiplier`). | All ten games |
 | What if something is hidden behind a Gold Brick total? | Logic asks for everything unless the count is known to be safe. | Pirates' The Ride |
+| What about DLC? | Owner's decision, 2026-12-24: it is a goal of its own, with its checks behind an option that is off by default. No other goal needs it. First check in the completion counter that it doesn't count towards 100%. | Batman 3 |
 
 A check must never be lost because its item came first. Detect it from the purchase bit or the level's completion, not from
 the character's unlocked byte, which items also change. If the game has no separate mark, see the
@@ -56,7 +57,7 @@ Use the English names shown in the game, not the developers' names from its file
 
 ## Ids
 
-Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_367_000`.** Update this line when you take it.
+Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_567_000`.** Update this line when you take it.
 
 | Game | `BASE_ID` | | Game | `BASE_ID` |
 |---|---|---|---|---|
@@ -64,8 +65,9 @@ Each game has its own block of 100,000. **The next free `BASE_ID` is `1_235_367_
 | Batman | `1_234_667_000` | | Clone Wars | `1_234_967_000` |
 | Indiana Jones | `1_234_767_000` | | Pirates | `1_235_067_000` |
 | Harry Potter 5-7 | `1_235_167_000` | | Indiana Jones 2 | `1_235_267_000` |
+| The LEGO Movie | `1_235_367_000` | | Batman 3 | `1_235_467_000` |
 
-Within a block, all seven newer games agree on these. The rest is free. Items and locations are numbered separately.
+Within a block, all nine newer games agree on these. The rest is free. Items and locations are numbered separately.
 
 | Items | | Locations | |
 |---|---|---|---|
@@ -108,6 +110,7 @@ Build ids from the game's own numbers, such as the save index, so that adding an
 | Client | `client/Lego<Game>/` | See below. |
 | Live save tools | `tools/lego_games.py` | Add a `GameProfile`, so `probe.py` and `poke.py` work. |
 | Hand-off | `HANDOFF-LEGO-<GAME>.md` | See below. |
+| Check lists | `tools/generate_check_lists.py` | Add the game to `GAMES`, then run it to update `CHECKS.md` and `checks/`. Run it again after any change to checks or options. |
 | Project list | `README.md` | Add a row to the table, and the key to the list of tools. |
 
 Raise `LOGIC_VERSION` whenever checks, items or logic change, then run the generator again.
@@ -116,9 +119,9 @@ Raise `LOGIC_VERSION` whenever checks, items or logic change, then run the gener
 
 | File | What to change |
 |---|---|
-| `ArchipelagoConnection.cs`, `Config.cs` | Only the namespace. They are the same in all seven newer clients. If you fix one, fix all seven. |
+| `ArchipelagoConnection.cs`, `Config.cs` | Only the namespace. They are the same in all nine newer clients. If you fix one, fix all nine. |
 | `GameExecutableIdentity.cs` | The executable's SHA-256. |
-| `GameSaveResetter.cs` | Where the saves are and what they look like. |
+| `GameSaveResetter.cs` | Where the saves are and what they look like. The LEGO Movie and Batman 3 keep them in Steam's cloud storage, not in a folder, so their clients go through Steam (`SteamStorage`). |
 | `CheckStore.cs` | The progress file's name and the session prefix (`pirates-v1`). Both must be unique. |
 | `SlotOptions.cs`, `Mod.cs` | The game's options, its goal groups and its log lines. |
 | `GameState.cs` | Everything about the game's memory. Most of the work is here. |
@@ -133,10 +136,13 @@ Raise `LOGIC_VERSION` whenever checks, items or logic change, then run the gener
 - Reach memory only through `IGameMemory`, so that tests can replace it.
 - Before patching code, compare every address with the bytes you expect. If one differs, change nothing and log it.
 - Patch in memory only. Fill any new data before pointing the game at it.
+- Do nothing on the title screen. It holds an empty save that can look like a loaded one, and Studs paid into it are lost when
+  a real save loads. This happened in Batman (2026-12-23).
 
 ## Finding the save layout
 
-The Steam executables are often encrypted on disk (a `.bind` section), so read the code from the running game.
+The Steam executables are often encrypted on disk (a `.bind` section), so read the code from the running game. The LEGO Movie's
+and Batman 3's are not, so those files can be read directly, without starting the game.
 
 1. **Ask the owner before starting a game.** Their mods connect on launch, and a new seed moves their saves aside. Check the
    mod's server settings first, and close only what you started.
@@ -145,7 +151,11 @@ The Steam executables are often encrypted on disk (a `.bind` section), so read t
 3. Find the live save data, then the level records, collectibles, characters, purchases, Extras and Studs.
 4. Find the completion counter. It shows what counts towards 100%, and often where each part is saved.
 5. Compare the tables in memory with the extracted data. Every level, character and price should match.
-6. Write each offset in the hand-off file, and say whether it comes from code, from a live save or from a guess.
+   Batman 3 has no such block: its progress is a list of objects found by hashed names (`Collectables`). A later game with
+   files in `COLLECTABLES/` probably works the same way.
+6. Check that a character's index is fixed. The LEGO Movie hands them out while it starts, so its client looks them up in the
+   game's own table (`CharacterTable`).
+7. Write each offset in the hand-off file, and say whether it comes from code, from a live save or from a guess.
 
 ### The character shop
 
@@ -155,6 +165,7 @@ A LEGO shop won't sell a character that is already playable. Without a fix, rece
 |---|---|
 | Send the shop's own "is it playable?" calls to code that reads the purchase bit (`HubShopPatch`). Best if the game has a purchase bit. | Clone Wars, Pirates |
 | Send the shop's own reads of the unlocked characters to a copy that the client keeps, which holds the bought ones (`CharacterShopPatch`). Works without a purchase bit, if the shop reads them through a pointer. | Harry Potter 5-7 |
+| Send the shop's "is it unlocked?" calls, and the one inside the function that unlocks a character, to code that keeps the client's own set of bought characters. Works without a purchase bit. | The LEGO Movie, Batman 3 |
 | Leave the purchase bits alone and close characters that were not received. For a game where bought characters stand in a hub to be picked: mark their objects as not swappable, and send the calls that choose the party to code that reads the received items (`ApplyHubCharacters`, `PlayablePatch`). A received character must then still be bought in the hub. | Indiana Jones 2 |
 | Lock received but unbought characters while the shop is open. | Batman, Indiana Jones, Harry Potter 1-4 |
 
@@ -165,7 +176,7 @@ Also check whether opening the shop marks unlocked characters as bought. Batman'
 First check whether the game marks an Extra as bought and as usable in two places, as Indiana Jones 2 does. Then only the
 usable mark has to follow the items, and nothing needs patching.
 
-Otherwise, the pause menu's code is nearly the same in the other six newer games, so search for its shape: a bit test (`sar reg,5`, then
+Otherwise, the pause menu's code is nearly the same in seven of the other newer games, so search for its shape: a bit test (`sar reg,5`, then
 `and` with a shifted 1) through a global pointer that is written only once.
 
 1. Find that pointer, and every place that reads it.
@@ -173,6 +184,11 @@ Otherwise, the pause menu's code is nearly the same in the other six newer games
 3. Give `ExtrasMenuPatch` only the menu's reads. The rest must keep reading the save.
 4. Find the list of Extras, and in a record its size and its "switched on" byte. These differ between games.
 5. Check whether purchase bits and list positions match. They don't in Batman (`MenuPosition`).
+6. Check the menu's code for Extras it skips. Batman never lists its suit upgrades (definition flag `0x2000000`), so its client
+   switches received ones on itself.
+
+Batman 3's menu asks a function about each Extra instead. Its client answers for the menu, and has the switch accept an Extra
+that was not bought.
 
 Each hand-off file lists its game's addresses under "Extras as items".
 

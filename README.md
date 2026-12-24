@@ -2,6 +2,8 @@
 
 Archipelago worlds and Reloaded II clients for LEGO games, so several of them can be randomized together in one multiworld. Each game has its own `.apworld` and its own Reloaded II mod.
 
+[CHECKS.md](CHECKS.md) lists every check in every game, and which settings change it.
+
 To add another game, follow [ADDING-A-GAME.md](ADDING-A-GAME.md).
 
 ## Project layout
@@ -16,10 +18,12 @@ To add another game, follow [ADDING-A-GAME.md](ADDING-A-GAME.md).
 | LEGO Pirates of the Caribbean: The Video Game | `worlds/lego_pirates/` | `client/LegoPirates/` | Not tested in game yet; see `HANDOFF-LEGO-PIRATES.md` |
 | LEGO Harry Potter: Years 5-7 | `worlds/lego_harry_potter_2/` | `client/LegoHarryPotter2/` | Not tested in game yet; see `HANDOFF-LEGO-HARRY-POTTER-2.md` |
 | LEGO Indiana Jones 2: The Adventure Continues | `worlds/lego_indiana_jones_2/` | `client/LegoIndianaJones2/` | Not tested in game yet; see `HANDOFF-LEGO-INDIANA-JONES-2.md` |
+| The LEGO Movie Videogame | `worlds/lego_movie/` | `client/LegoMovie/` | Not tested in game yet; see `HANDOFF-LEGO-MOVIE.md` |
+| LEGO Batman 3: Beyond Gotham | `worlds/lego_batman_3/` | `client/LegoBatman3/` | Not tested in game yet; see `HANDOFF-LEGO-BATMAN-3.md` |
 
 - `tools/` — data extractors that generate world data from extracted game files, and `build_apworld.py` (`--world <name>`).
   `probe.py <game>` snapshots and compares a game's saves and memory, and `poke.py <game>` edits live progress for testing.
-  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2` and `indy2`. Add games in `lego_games.py`.
+  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2`, `indy2`, `movie` and `batman3` (snapshots only). Add games in `lego_games.py`.
 - `research/` — notes on addresses and game behavior (game binaries there are never committed).
 
 The sections below describe LEGO Star Wars: The Complete Saga.
