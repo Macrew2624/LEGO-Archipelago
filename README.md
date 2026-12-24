@@ -11,19 +11,19 @@ To add another game, follow [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md).
 | Game | World | Client | Status |
 |---|---|---|---|
 | LEGO Star Wars: The Complete Saga | `worlds/lego_star_wars_tcs/` | `client/LegoStarWarsTCS/` | Playable |
-| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN.md) |
 | LEGO Indiana Jones: The Original Adventures | `worlds/lego_indiana_jones/` | `client/LegoIndianaJones/` | First level tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-INDIANA-JONES.md) |
+| LEGO Batman: The Videogame | `worlds/lego_batman/` | `client/LegoBatman/` | Playable, partly tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN.md) |
+| LEGO Indiana Jones 2: The Adventure Continues | `worlds/lego_indiana_jones_2/` | `client/LegoIndianaJones2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-INDIANA-JONES-2.md) |
 | LEGO Harry Potter: Years 1-4 | `worlds/lego_harry_potter/` | `client/LegoHarryPotter/` | First level tested in game; see [hand-off](docs/handoffs/HANDOFF-LEGO-HARRY-POTTER.md) |
 | LEGO Star Wars III: The Clone Wars | `worlds/lego_clone_wars/` | `client/LegoCloneWars/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CLONE-WARS.md) |
 | LEGO Pirates of the Caribbean: The Video Game | `worlds/lego_pirates/` | `client/LegoPirates/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-PIRATES.md) |
 | LEGO Harry Potter: Years 5-7 | `worlds/lego_harry_potter_2/` | `client/LegoHarryPotter2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-HARRY-POTTER-2.md) |
-| LEGO Indiana Jones 2: The Adventure Continues | `worlds/lego_indiana_jones_2/` | `client/LegoIndianaJones2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-INDIANA-JONES-2.md) |
+| LEGO Batman 2: DC Super Heroes | `worlds/lego_batman_2/` | `client/LegoBatman2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-2.md) |
+| LEGO The Lord of the Rings | `worlds/lego_lord_of_the_rings/` | `client/LegoLotr/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-LORD-OF-THE-RINGS.md) |
+| LEGO City Undercover | `worlds/lego_city_undercover/` | `client/LegoCityUndercover/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CITY-UNDERCOVER.md) |
+| LEGO Marvel Super Heroes | `worlds/lego_marvel/` | `client/LegoMarvel/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-MARVEL-SUPER-HEROES.md) |
 | The LEGO Movie Videogame | `worlds/lego_movie/` | `client/LegoMovie/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-MOVIE.md) |
 | LEGO Batman 3: Beyond Gotham | `worlds/lego_batman_3/` | `client/LegoBatman3/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-3.md) |
-| LEGO City Undercover | `worlds/lego_city_undercover/` | `client/LegoCityUndercover/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CITY-UNDERCOVER.md) |
-| LEGO The Lord of the Rings | `worlds/lego_lord_of_the_rings/` | `client/LegoLotr/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-LORD-OF-THE-RINGS.md) |
-| LEGO Batman 2: DC Super Heroes | `worlds/lego_batman_2/` | `client/LegoBatman2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-2.md) |
-| LEGO Marvel Super Heroes | `worlds/lego_marvel/` | `client/LegoMarvel/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-MARVEL-SUPER-HEROES.md) |
 | LEGO Jurassic World | `worlds/lego_jurassic_world/` | `client/LegoJurassicWorld/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-JURASSIC-WORLD.md) |
 | LEGO Marvel's Avengers | `worlds/lego_marvel_avengers/` | `client/LegoMarvelAvengers/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-MARVELS-AVENGERS.md) |
 
