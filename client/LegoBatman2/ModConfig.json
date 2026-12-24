@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoBatman2",
+  "ModName": "LEGO Batman 2: DC Super Heroes Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "0.1.0",
+  "ModDescription": "Archipelago client mod for LEGO Batman 2: DC Super Heroes",
+  "ModDll": "LegoBatman2.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoBatman2.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legobatman2.exe" ],
+  "ProjectUrl": ""
+}

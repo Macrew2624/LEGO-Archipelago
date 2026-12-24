@@ -22,10 +22,11 @@ To add another game, follow [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md).
 | LEGO Batman 3: Beyond Gotham | `worlds/lego_batman_3/` | `client/LegoBatman3/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-3.md) |
 | LEGO City Undercover | `worlds/lego_city_undercover/` | `client/LegoCityUndercover/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-CITY-UNDERCOVER.md) |
 | LEGO The Lord of the Rings | `worlds/lego_lord_of_the_rings/` | `client/LegoLotr/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-LORD-OF-THE-RINGS.md) |
+| LEGO Batman 2: DC Super Heroes | `worlds/lego_batman_2/` | `client/LegoBatman2/` | Not tested in game yet; see [hand-off](docs/handoffs/HANDOFF-LEGO-BATMAN-2.md) |
 
 - `tools/` — data extractors that generate world data from extracted game files, and `build_apworld.py` (`--world <name>`).
   `probe.py <game>` snapshots and compares a game's saves and memory, and `poke.py <game>` edits live progress for testing.
-  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2`, `indy2`, `movie`, `lotr`, `batman3` and `undercover` (the last two: snapshots only). Add games in `lego_games.py`.
+  Both work with `batman`, `tcs`, `indy`, `hp`, `cw`, `pirates`, `hp2`, `indy2`, `movie`, `lotr`, `batman2`, `batman3` and `undercover` (the last two: snapshots only). Add games in `lego_games.py`.
 - `docs/` — how to add a game, the check lists (`CHECKS.md`, `checks/`) and a hand-off file per game (`handoffs/`).
 
 The sections below describe LEGO Star Wars: The Complete Saga.

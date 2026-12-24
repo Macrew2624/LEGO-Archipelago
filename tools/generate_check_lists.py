@@ -170,6 +170,16 @@ GAMES = {
         ("Extra purchases", "EXTRA_LOCATION_TABLE", "extras_shop_percentage"),
         ("Characters given by levels", "STORY_UNLOCK_LOCATION_TABLE", None),
         ("Bonus Level", "BONUS_LEVEL_LOCATION_TABLE", None)),
+    "lego_batman_2": (
+        ("Story Completion", "STORY_LOCATION_TABLE", None),
+        ("Minikits", "MINIKIT_LOCATION_TABLE", "minikit_percentage"),
+        ("Super Hero", "SUPER_HERO_LOCATION_TABLE", "super_hero_percentage"),
+        ("Citizens in Peril in levels", "LEVEL_PERIL_LOCATION_TABLE", "citizen_percentage"),
+        ("Citizens in Peril in Gotham City", "HUB_PERIL_LOCATION_TABLE", "citizen_percentage"),
+        ("Gold Bricks in Gotham City", "HUB_BRICK_LOCATION_TABLE", "gold_brick_percentage"),
+        ("Character and vehicle purchases", "SHOP_LOCATION_TABLE", "characters_shop_percentage"),
+        ("Extra purchases", "EXTRA_LOCATION_TABLE", "extras_shop_percentage"),
+        ("Bonus Level", "BONUS_LEVEL_LOCATION_TABLE", None)),
 }
 
 

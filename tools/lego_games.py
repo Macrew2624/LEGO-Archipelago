@@ -170,6 +170,13 @@ GAMES = {game.key: game for game in (
         ROAMING / "Warner Bros. Interactive Entertainment" / "LEGO The Lord of the Rings" / "SavedGames",
         SaveBlock(size=0xD3A0, studs=0xAA80, characters=0xCE6C, block_pointer_rva=0x11B86A0, start=0, unlocked=1,
                   exe_sha256="B8ADDDB3682029FE234A0D9FD91780377F475757CBC7025868C6BE393A4C7A1D")),
+    # Found by reading the running game's code, and confirmed in a save file, where the block starts at 0x2038. As in "movie",
+    # the characters have no fixed indices.
+    GameProfile(
+        "batman2", "LEGO Batman 2: DC Super Heroes", "LEGOBatman2.exe",
+        ROAMING / "Warner Bros. Interactive Entertainment" / "LEGO Batman 2" / "SavedGames",
+        SaveBlock(size=0xD1F8, studs=0xA948, characters=0xCD28, block_pointer_rva=0xF94764, start=0, unlocked=1,
+                  exe_sha256="D4C66368751FF99D21674CBC1D2F57CBA4B68241F848932EA77543BF701B43E4")),
 )}
 
 
