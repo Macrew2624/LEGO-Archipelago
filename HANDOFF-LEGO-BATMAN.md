@@ -25,6 +25,20 @@ sent Story, suit unlock, True Hero, Minikit and vehicle unlock checks, and the i
 | Receiving Free Play and characters | **Not tested through the client.** The same bytes were changed by hand and the game reacted. |
 | Goal reporting | **Not tested.** |
 
+### Fixed 2026-12-23: lost Studs, and suit upgrades that did nothing
+
+Found while the owner played an eight-game seed. Both fixes are tested on a copy of the running game's memory, **not in game**.
+
+- **Studs:** the title screen holds an empty save in which Batman and Robin are unlocked, so the client took it for a loaded one
+  and paid waiting Studs into it. Loading a game then replaced it. The client now does nothing on the title screen:
+  `[0x960894]+0x12C` is the current level's record and `[0xACA8A8]` the title screen's. Studs received while playing were never lost.
+- **Suit upgrades:** 15 of the 35 Extras (list positions 21-35, definition flag `0x2000000`) never appear in the pause menu.
+  The game switches them on when they are bought. The client now switches received ones on itself.
+- An upgrade still needs its suit: Flaming Batarang works with the Heat Protection Suit, Freeze Batarang with Robin's Water
+  Suit (suit records at `0x937608`, 0x50 bytes each, abilities at +`0x14`: `1` flames, `0x10` freezes). Logic is unaffected.
+
+To test: receive Studs with the game closed, then load a save; receive Freeze Batarang and the Water Suit and throw one at an enemy.
+
 ### Extras as items (2026-12-22)
 
 `randomize_extras`, on by default, makes the 35 Extras items (id base + 700). Buying one stays a check. The save's bits stay

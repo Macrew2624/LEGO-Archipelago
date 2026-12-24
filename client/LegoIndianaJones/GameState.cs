@@ -57,6 +57,9 @@ internal static class GameState
     // Not 0 while any part of the shop is open. (The shop object's category field keeps its value after leaving.)
     private const int ShopOpenFlag = ImageBase + 0x5C498C;
 
+    // Leads to the current world, whose record of the current level is at +0x12C. The game keeps the title screen's record at TitleLevel.
+    internal const int WorldPointer = 0x933E94, WorldLevel = 0x12C, TitleLevel = 0xACC92C;
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
     internal static IGameMemory Memory = new ProcessMemory();
@@ -83,7 +86,7 @@ internal static class GameState
         {
             try
             {
-                if (getState() is { } state && IsSaveReady(SaveBlock))
+                if (getState() is { } state && IsPlaying() && IsSaveReady(SaveBlock))
                 {
                     await ReportChecksAsync(SaveBlock, state, reportLocation);
                     // Read the state again: reporting may have taken a while, and checks found meanwhile are
@@ -111,6 +114,19 @@ internal static class GameState
     /// </summary>
     private static bool IsSaveReady(int block) => GameData.StartingSaveIndices.All(
         index => Read(block + CharacterStates + index, 1)[0] == CharacterUnlocked);
+
+    /// <summary>
+    /// Whether a save is being played. On the title screen the save data is an empty save, which loading a real one
+    /// replaces, so Studs paid there would be lost.
+    /// </summary>
+    internal static bool IsPlaying()
+    {
+        int Int(int address) => BitConverter.ToInt32(Read(address, 4));
+        var world = Int(WorldPointer);
+        if (world == 0) return false;
+        var level = Int(world + WorldLevel);
+        return level != 0 && level != Int(TitleLevel);
+    }
 
     private static async Task ReportChecksAsync(int block, ReceivedState state, Func<long, Task> report)
     {

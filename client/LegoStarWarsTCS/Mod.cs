@@ -160,6 +160,8 @@ public class Mod : ModBase // <= Do not Remove.
                     () => _playableUnlockRandomizationActive && _slotOptions.RandomizeExtras ? _checkStore.UnlockedExtraSlots : null,
                     () => _checkStore.CompletedStoryChapterIndexes,
                     chapterIndex => _checkStore.MarkStoryChapterCompletedAsync(chapterIndex, _lifetime.Token),
+                    () => _sessionReady ? _checkStore.PendingStuds : 0,
+                    paid => _checkStore.TakePendingStudsAsync(paid, _lifetime.Token),
                     () => _configuration.LogGameStateDiagnostics && _sessionReady,
                     _lifetime.Token);
             }
@@ -379,8 +381,8 @@ public class Mod : ModBase // <= Do not Remove.
         if (!_recognizedGameBuild)
             throw new InvalidOperationException("Cannot apply Studs safely: the running game executable is not recognized.");
 
-        GameStateProbe.GrantWalletStuds(studAmount);
-        _logger.WriteLine($"[{_modConfig.ModId}] Applied {studAmount} Studs from location {sourceLocationId}.");
+        _checkStore.AddPendingStuds(studAmount);
+        _logger.WriteLine($"[{_modConfig.ModId}] Received {studAmount} Studs from location {sourceLocationId}; they are paid while a save is being played.");
     }
 
     /// <summary>Persists a detected location check and sends it when connected.</summary>

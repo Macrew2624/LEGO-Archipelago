@@ -9,6 +9,8 @@ internal sealed class CheckStore
     private readonly HashSet<long> _locations;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private long _nextItemIndex;
+    // Studs received but not paid into a save yet.
+    private long _pendingStuds;
     private string? _sessionIdentity;
     private readonly HashSet<int> _unlockedCharacterIndexes = new();
     private readonly HashSet<int> _unlockedVehicleIndexes = new();
@@ -22,6 +24,7 @@ internal sealed class CheckStore
     {
         public HashSet<long> Locations { get; set; } = new();
         public long NextItemIndex { get; set; }
+        public long PendingStuds { get; set; }
         public string? SessionIdentity { get; set; }
         public HashSet<int> UnlockedCharacterIndexes { get; set; } = new();
         public HashSet<int> UnlockedVehicleIndexes { get; set; } = new();
@@ -49,6 +52,7 @@ internal sealed class CheckStore
                         // A field written as null in the file deserializes to null despite the initializers.
                         _locations = state.Locations ?? new HashSet<long>();
                         _nextItemIndex = Math.Max(0, state.NextItemIndex);
+                        _pendingStuds = Math.Max(0, state.PendingStuds);
                         _sessionIdentity = state.SessionIdentity;
                         _unlockedCharacterIndexes.UnionWith(state.UnlockedCharacterIndexes ?? Enumerable.Empty<int>());
                         _unlockedVehicleIndexes.UnionWith(state.UnlockedVehicleIndexes ?? Enumerable.Empty<int>());
@@ -136,6 +140,7 @@ internal sealed class CheckStore
                 await resetForNewSession();
                 lock (_locations) _locations.Clear();
                 _nextItemIndex = 0;
+                Interlocked.Exchange(ref _pendingStuds, 0);
                 lock (_unlockedCharacterIndexes) _unlockedCharacterIndexes.Clear();
                 lock (_unlockedVehicleIndexes) _unlockedVehicleIndexes.Clear();
                 lock (_unlockedExtraSlots) _unlockedExtraSlots.Clear();
@@ -151,6 +156,24 @@ internal sealed class CheckStore
         }
         finally { _lock.Release(); }
     }
+
+    public long PendingStuds => Interlocked.Read(ref _pendingStuds);
+
+    /// <summary>Keeps received Studs until a save is being played. Saved together with the item index after them.</summary>
+    public void AddPendingStuds(long amount) => Interlocked.Add(ref _pendingStuds, amount);
+
+    /// <summary>Removes Studs that were paid into the save.</summary>
+    public async Task TakePendingStudsAsync(long amount, CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            Interlocked.Add(ref _pendingStuds, -Math.Min(amount, PendingStuds));
+            await SaveAsync(cancellationToken);
+        }
+        finally { _lock.Release(); }
+    }
+
     public IReadOnlyCollection<int> UnlockedCharacterIndexes
     {
         get { lock (_unlockedCharacterIndexes) return _unlockedCharacterIndexes.ToArray(); }
@@ -277,6 +300,7 @@ internal sealed class CheckStore
         {
             Locations = locations,
             NextItemIndex = _nextItemIndex,
+            PendingStuds = PendingStuds,
             SessionIdentity = _sessionIdentity,
             UnlockedCharacterIndexes = unlockedCharacters,
             UnlockedVehicleIndexes = unlockedVehicles,

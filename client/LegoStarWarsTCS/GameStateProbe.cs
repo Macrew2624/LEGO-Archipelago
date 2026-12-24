@@ -17,6 +17,9 @@ internal static class GameStateProbe
     private const int ChallengeMode = 0x00856C08;
     private const int GameState = 0x00925394;
     private const int SaveStudCount = 0x0086E4DC;
+    // Leads to the current world. In it: the current level's record (its name is at +0x40), then the level's number.
+    private const int WorldPointer = 0x00802C54, WorldLevel = 0x128, LevelName = 0x40;
+    private static readonly byte[] TitleLevelName = "titles\0"u8.ToArray();
     private const int UnlockedCharacters = 0x0086E5C0;
     // Super Story records: best time (float), best studs, then a byte the game sets on completion.
     private const int SuperStoryCompleteAddress = 0x0086E45C;
@@ -160,16 +163,31 @@ internal static class GameStateProbe
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
 
-    internal static void GrantWalletStuds(uint amount)
+    /// <summary>
+    /// Whether a save is being played. On the title screen the save data is an empty save, which loading a real one
+    /// replaces, so Studs paid there would be lost.
+    /// </summary>
+    private static bool IsPlaying()
     {
-        EnsureSupportedProcess();
+        var world = (int)ReadUInt32(WorldPointer);
+        if (world == 0) return false;
+        var level = (int)ReadUInt32(world + WorldLevel);
+        return level != 0 && !Read(level + LevelName, TitleLevelName.Length).AsSpan().SequenceEqual(TitleLevelName);
+    }
+
+    /// <summary>Adds Studs to the save and returns how many fitted.</summary>
+    private static uint GrantWalletStuds(long amount)
+    {
         var current = ReadUInt32(SaveStudCount);
-        var updated = (uint)Math.Min((ulong)MaximumStudCount, (ulong)current + amount);
+        if (amount <= 0 || current >= MaximumStudCount) return 0;
+        var paid = (uint)Math.Min(amount, MaximumStudCount - current);
+        var updated = current + paid;
         var bytes = new byte[sizeof(uint)];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, updated);
         if (!WriteProcessMemory(GetCurrentProcess(), new IntPtr(SaveStudCount), bytes, (nuint)bytes.Length, out var written) ||
             written != (nuint)bytes.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not update the saved Studs total.");
+        return paid;
     }
 
     internal static void ResetRandomizedProgressForNewSeed()
@@ -235,6 +253,8 @@ internal static class GameStateProbe
         Func<IReadOnlyCollection<int>?> getUnlockedExtras,
         Func<IReadOnlyCollection<int>> getCompletedStoryChapterIndexes,
         Func<int, Task> markStoryChapterCompletedAsync,
+        Func<long> getPendingStuds,
+        Func<long, Task> studsPaid,
         Func<bool> isCheckDetectionActive,
         CancellationToken cancellationToken)
     {
@@ -303,6 +323,11 @@ internal static class GameStateProbe
                 }
                 if (getChapterUnlocks() is { } unlockedChapters)
                     EnforceChapterUnlocks(unlockedChapters, logger);
+                if (getPendingStuds() is > 0 and var pendingStuds && IsPlaying() && GrantWalletStuds(pendingStuds) is > 0 and var paidStuds)
+                {
+                    await studsPaid(paidStuds);
+                    logger.WriteLine($"Paid {paidStuds} received Studs into the save.");
+                }
 
                 var detectLocationChecks = isCheckDetectionActive();
                 var isMappedChapter = ChapterAreas.TryGetValue(sample.Area, out var mappedChapter);

@@ -82,7 +82,9 @@ is encrypted on disk, so read it from the running game.
 ## How the client works
 
 `client/LegoIndianaJones/GameState.cs` works like Batman's: every 250 ms it reports checks, then writes level unlocks,
-Story completion (hidden until Free Play is unlocked), characters and Studs.
+Story completion (hidden until Free Play is unlocked), characters and Studs. Since 2026-12-23 it does nothing on the title
+screen, where Studs were paid into an empty save and lost: `[0x933E94]+0x12C` is the current level's record and `[0xACC92C]` the
+title screen's. Tested on a copy of the title screen's memory and with made-up levels, not in game.
 
 **Shop:** the game silently refuses to sell a character that is already unlocked (`0x6156E0`), so a character received
 first could never be bought and its check was lost (found by the owner with Major Toht, 2026-12-22). While the shop is open

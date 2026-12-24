@@ -72,6 +72,9 @@ internal static class GameState
     private static readonly byte[] PatchedJump = { 0xEB, 0x4D };
     private const uint PageExecuteReadWrite = 0x40;
 
+    // Leads to the current world, whose record of the current level is at +0x12C. The game keeps the title screen's record at TitleLevel.
+    internal const int WorldPointer = 0x960894, WorldLevel = 0x12C, TitleLevel = 0xACA8A8;
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
     internal static IGameMemory Memory = new ProcessMemory();
@@ -116,7 +119,7 @@ internal static class GameState
                         ? "[LegoBatman] The shop no longer marks received characters as bought."
                         : "[LegoBatman] Could not change the shop code; character purchases will not be sent as checks.");
                 }
-                if (getState() is { } state && TryFindSaveBlock(out var block))
+                if (getState() is { } state && IsPlaying() && TryFindSaveBlock(out var block))
                 {
                     await ReportChecksAsync(block, state, purchasesAreReal == true, reportLocation);
                     // Read the state again: reporting may have taken a while, and checks found meanwhile are
@@ -150,6 +153,19 @@ internal static class GameState
         block = studs - StudSaveOffset;
         var characters = Read(block + CharacterStates, 2);
         return characters[0] == CharacterUnlocked && characters[1] == CharacterUnlocked;
+    }
+
+    /// <summary>
+    /// Whether a save is being played. On the title screen the save data is an empty save, which loading a real one
+    /// replaces, so Studs paid there would be lost.
+    /// </summary>
+    internal static bool IsPlaying()
+    {
+        int Int(int address) => BitConverter.ToInt32(Read(address, 4));
+        var world = Int(WorldPointer);
+        if (world == 0) return false;
+        var level = Int(world + WorldLevel);
+        return level != 0 && level != Int(TitleLevel);
     }
 
     private static async Task ReportChecksAsync(int block, ReceivedState state, bool purchasesAreReal, Func<long, Task> report)
@@ -239,7 +255,8 @@ internal static class GameState
 
     /// <summary>
     /// Makes the pause menu offer the received Extras instead of the bought ones. The save data is left alone, so the
-    /// shop still sells a received Extra, and a bought one still counts towards the game's completion.
+    /// shop still sells a received Extra, and a bought one still counts towards the game's completion. The menu never
+    /// lists suit upgrades, which the game switches on when they are bought, so received ones are switched on here.
     /// </summary>
     private static void ApplyExtras(int block, ReceivedState state)
     {
@@ -250,7 +267,7 @@ internal static class GameState
         // The set is filled before the menu is sent to it.
         if (_extrasMenu is null) _extrasMenu = ExtrasMenuPatch.Apply(Memory, shown);
         else _extrasMenu.Show(Memory, shown);
-        if (state.Extras is not null) ExtrasMenuPatch.SwitchOff(Memory, items & ~shown);
+        if (state.Extras is not null) ExtrasMenuPatch.Switch(Memory, items & ~shown, items & shown);
     }
 
     /// <summary>Where the Extras menu lists the Extra with this purchase bit: Adaptive Difficulty, bits 0 to 19, then bits 128 to 142.</summary>
@@ -300,6 +317,8 @@ internal sealed class ExtrasMenuPatch
     internal const int ExtrasListPointer = 0x960AF4;
     // In a record: the address of the Extra's definition, which has its flags at +8, and whether it is switched on.
     internal const int RecordSize = 28, SwitchedOn = 0x18, DefinitionFlags = 8, ActiveFlags = 0x10;
+    // The definition's flag of a suit upgrade, such as Freeze Batarang.
+    internal const ulong SuitUpgrade = 0x2000000;
 
     /// <summary>Addresses, inside the menu's instructions, of the pointer's address.</summary>
     internal static readonly int[] Reads =
@@ -331,8 +350,11 @@ internal sealed class ExtrasMenuPatch
         if (BitConverter.ToUInt64(memory.Read(_set, 8)) != shown) memory.Write(_set, BitConverter.GetBytes(shown));
     }
 
-    /// <summary>Switches off the given Extras, such as one bought and switched on before the client connected.</summary>
-    internal static void SwitchOff(IGameMemory memory, ulong extras)
+    /// <summary>
+    /// Switches off the Extras in <paramref name="off"/>, such as one bought and switched on before the client
+    /// connected, and switches on the suit upgrades in <paramref name="received"/>. Other Extras are the player's choice.
+    /// </summary>
+    internal static void Switch(IGameMemory memory, ulong off, ulong received)
     {
         int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
         var list = Int(ExtrasListPointer);
@@ -345,13 +367,17 @@ internal sealed class ExtrasMenuPatch
         var active = 0UL;
         for (var index = 0; index < count; index++)
         {
-            if (data[index * RecordSize + SwitchedOn] == 0) continue;
-            if ((extras >> index & 1) != 0)
+            var isOn = data[index * RecordSize + SwitchedOn] != 0;
+            var isReceived = (received >> index & 1) != 0;
+            if (!isOn && !isReceived) continue;
+            var flags = BitConverter.ToUInt64(memory.Read(BitConverter.ToInt32(data, index * RecordSize) + DefinitionFlags, 8));
+            var turnOn = isOn ? (off >> index & 1) == 0 : (flags & SuitUpgrade) != 0;
+            if (turnOn != isOn)
             {
-                memory.Write(records + index * RecordSize + SwitchedOn, new byte[] { 0 });
+                memory.Write(records + index * RecordSize + SwitchedOn, new[] { turnOn ? (byte)1 : (byte)0 });
                 changed = true;
             }
-            else active |= BitConverter.ToUInt64(memory.Read(BitConverter.ToInt32(data, index * RecordSize) + DefinitionFlags, 8));
+            if (turnOn) active |= flags;
         }
         if (changed) memory.Write(list + ActiveFlags, BitConverter.GetBytes(active));
     }
