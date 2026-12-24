@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoMarvelAvengers",
+  "ModName": "LEGO Marvel's Avengers Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "0.1.0",
+  "ModDescription": "Archipelago client mod for LEGO Marvel's Avengers",
+  "ModDll": "LegoMarvelAvengers.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoMarvelAvengers.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legomarvelavengers.exe" ],
+  "ProjectUrl": ""
+}

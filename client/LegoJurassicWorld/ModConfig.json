@@ -1,0 +1,21 @@
+{
+  "ModId": "LegoJurassicWorld",
+  "ModName": "LEGO Jurassic World Archipelago",
+  "ModAuthor": "LEGO Archipelago",
+  "ModVersion": "0.1.0",
+  "ModDescription": "Archipelago client mod for LEGO Jurassic World",
+  "ModDll": "LegoJurassicWorld.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "",
+  "ModR2RManagedDll64": "",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "LegoJurassicWorld.ReleaseMetadata.json",
+  "PluginData": {},
+  "IsUniversalMod": false,
+  "ModDependencies": [ "reloaded.sharedlib.hooks" ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [ "legojurassicworld.exe" ],
+  "ProjectUrl": ""
+}

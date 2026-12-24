@@ -79,7 +79,7 @@ internal sealed class SteamStorage : ISaveStorage
 
     private static unsafe SteamStorage? TryOpen()
     {
-        var function = Marshal.ReadIntPtr(new IntPtr(SteamRemoteStorageImport));
+        var function = Marshal.ReadIntPtr(new IntPtr(ProcessMemory.AddressOf(SteamRemoteStorageImport)));
         if (function == IntPtr.Zero) return null;
         var storage = ((delegate* unmanaged[Cdecl]<IntPtr>)function)();
         return storage == IntPtr.Zero ? null : new SteamStorage(storage);

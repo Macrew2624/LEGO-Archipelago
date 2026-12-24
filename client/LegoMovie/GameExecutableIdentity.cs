@@ -6,7 +6,7 @@ namespace LegoMovie;
 /// <summary>Identifies the inspected Steam executable. This does not authorize memory reads.</summary>
 internal static class GameExecutableIdentity
 {
-    // LEGOEMMET.exe from the project owner's Steam install: 32-bit, image base 0x00400000.
+    // LEGOEMMET.exe from the project owner's Steam install: 32-bit. Windows may load it at any address.
     private const string InspectedSteamSha256 = "A64E6D974915F511687B246DC92394603993D9F8C074710D3D9038947C85F01D";
 
     internal static (string Path, string Sha256, bool MatchesInspectedBinary) InspectCurrentProcess()

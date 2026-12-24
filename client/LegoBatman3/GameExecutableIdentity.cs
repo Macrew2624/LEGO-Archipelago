@@ -6,7 +6,7 @@ namespace LegoBatman3;
 /// <summary>Identifies the inspected Steam executable. This does not authorize memory reads.</summary>
 internal static class GameExecutableIdentity
 {
-    // LEGOBatman3.exe from the project owner's Steam install: 32-bit, image base 0x00400000.
+    // LEGOBatman3.exe from the project owner's Steam install: 32-bit. Windows may load it at any address.
     private const string InspectedSteamSha256 = "5E2232F5070E6718AD0DE714F4BC1D138B2AB52042334AF074659E687C4EE6C8";
 
     internal static (string Path, string Sha256, bool MatchesInspectedBinary) InspectCurrentProcess()

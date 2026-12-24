@@ -17,6 +17,8 @@ internal sealed record ReceivedState(
 /// <summary>The game's memory. Tests put a simulated save behind it.</summary>
 internal interface IGameMemory
 {
+    /// <summary>Where the executable is loaded. Windows may move it.</summary>
+    int Base { get; }
     byte[] Read(int address, int size);
     void Write(int address, byte[] bytes);
     /// <summary>Puts machine code in new memory and returns its address.</summary>
@@ -25,6 +27,20 @@ internal interface IGameMemory
     int AddData(int size);
     /// <summary>Replaces 4 bytes of the game's own code.</summary>
     void PatchCode(int address, int value);
+}
+
+internal static class GameMemoryExtensions
+{
+    /// <summary>The base the executable was made for. Every address written in this client counts from it.</summary>
+    internal const int PreferredBase = 0x00400000;
+
+    /// <summary>Where something in the executable is in this launch.</summary>
+    internal static int At(this IGameMemory memory, int address) => address - PreferredBase + memory.Base;
+
+    internal static int ReadInt(this IGameMemory memory, int address) => BitConverter.ToInt32(memory.Read(address, 4));
+
+    /// <summary>Reads one of the game's variables, given its address in the executable as it was made.</summary>
+    internal static int ReadVariable(this IGameMemory memory, int address) => memory.ReadInt(memory.At(address));
 }
 
 /// <summary>
@@ -36,7 +52,6 @@ internal interface IGameMemory
 /// </summary>
 internal sealed class GameState
 {
-    internal const int ImageBase = 0x00400000;
     internal const int SaveBlockPointer = 0x1AE9FE8;
 
     // The world being played: world manager -> world -> scene -> room -> the room's record in the table of rooms.
@@ -84,7 +99,7 @@ internal sealed class GameState
     /// <summary>Polls until cancelled.</summary>
     public async Task RunAsync(ILogger logger, CancellationToken cancellationToken)
     {
-        if (IntPtr.Size != 4 || Process.GetCurrentProcess().MainModule?.BaseAddress != new IntPtr(ImageBase))
+        if (IntPtr.Size != 4 || _memory.Base == 0)
         {
             logger.WriteLine("[LegoMovie] Unexpected process layout; game memory access is disabled.");
             return;
@@ -116,7 +131,7 @@ internal sealed class GameState
         // would not sell a received character, so a failure here stops the poll.
         if (_shop is null)
         {
-            if (ReadInt(WorldManager) == 0 || ReadInt(TitleRoom) == 0) return;
+            if (_memory.ReadVariable(WorldManager) == 0 || _memory.ReadVariable(TitleRoom) == 0) return;
             _characters ??= CharacterTable.TryRead(_memory);
             if (_characters is null) return;
             _shop = HubShopPatch.Apply(_memory, _characters);
@@ -132,7 +147,7 @@ internal sealed class GameState
         // On the title screen the save block does not hold a save yet, and while a room loads a save may be on its way
         // in, which would overwrite Studs paid now.
         if (!IsPlaying()) return;
-        var block = ReadInt(SaveBlockPointer);
+        var block = _memory.ReadVariable(SaveBlockPointer);
         if (block == 0) return;
         var data = _memory.Read(block, MainEnd);
 
@@ -146,7 +161,7 @@ internal sealed class GameState
 
     private bool IsPlaying()
     {
-        var manager = ReadInt(WorldManager);
+        var manager = _memory.ReadVariable(WorldManager);
         if (manager == 0 || ReadInt(manager + NextWorld) != 0) return false;
         var world = ReadInt(manager + World);
         if (world == 0) return false;
@@ -155,10 +170,10 @@ internal sealed class GameState
         var room = ReadInt(scene + SceneRoom);
         if (room == 0) return false;
         var record = ReadInt(room + RoomRecord);
-        var offset = record - ReadInt(Rooms);
-        if (record == 0 || offset < 0 || offset % RoomSize != 0 || offset / RoomSize >= ReadInt(RoomCount)) return false;
+        var offset = record - _memory.ReadVariable(Rooms);
+        if (record == 0 || offset < 0 || offset % RoomSize != 0 || offset / RoomSize >= _memory.ReadVariable(RoomCount)) return false;
         // Films, the introduction and the credits are in no area or in one after the game's own.
-        return record != ReadInt(TitleRoom) && (sbyte)_memory.Read(record + RoomArea, 1)[0] is >= 0 and <= GameData.LastArea;
+        return record != _memory.ReadVariable(TitleRoom) && (sbyte)_memory.Read(record + RoomArea, 1)[0] is >= 0 and <= GameData.LastArea;
     }
 
     /// <summary>
@@ -288,9 +303,8 @@ internal sealed class CharacterTable
     /// <summary>Null while the game has not filled the table yet.</summary>
     internal static CharacterTable? TryRead(IGameMemory memory)
     {
-        int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
-        var table = Int(TablePointer);
-        if (table == 0 || Int(Count) < GameData.CollectionSize) return null;
+        var table = memory.ReadVariable(TablePointer);
+        if (table == 0 || memory.ReadVariable(Count) < GameData.CollectionSize) return null;
         var data = memory.Read(table, GameData.CollectionSize * RecordSize);
         var ids = new Dictionary<int, int>();
         foreach (var character in GameData.Characters)
@@ -340,17 +354,18 @@ internal sealed class HubShopPatch
         // Another version of the game would differ here.
         foreach (var call in Questions.Append(Unlocking))
         {
-            var bytes = memory.Read(call, 5);
+            var bytes = memory.Read(memory.At(call), 5);
             if (bytes[0] != 0xE8 || call + 5 + BitConverter.ToInt32(bytes, 1) != IsUnlocked)
                 throw new InvalidOperationException($"The game's code at 0x{call:X8} is not the expected call; the hub shop is not patched.");
         }
         var sold = SetOf(GameData.Characters.Where(character => character.Price > 0).Select(characters.IdOf));
         var patch = new HubShopPatch(memory.AddData(SetSize));
         // The unlocking is sent away first, so that no purchase the hub offers can go unnoticed.
-        var unlock = memory.AddCode(BuildReplacement(sold, patch._bought, IsUnlocked, add: true));
-        var ask = memory.AddCode(BuildReplacement(sold, patch._bought, IsUnlocked, add: false));
-        memory.PatchCode(Unlocking + 1, unlock - (Unlocking + 5));
-        foreach (var call in Questions) memory.PatchCode(call + 1, ask - (call + 5));
+        var original = memory.At(IsUnlocked);
+        var unlock = memory.AddCode(BuildReplacement(sold, patch._bought, original, add: true));
+        var ask = memory.AddCode(BuildReplacement(sold, patch._bought, original, add: false));
+        memory.PatchCode(memory.At(Unlocking + 1), unlock - memory.At(Unlocking + 5));
+        foreach (var call in Questions) memory.PatchCode(memory.At(call + 1), ask - memory.At(call + 5));
         return patch;
     }
 
@@ -431,14 +446,14 @@ internal sealed class ExtrasMenuPatch
     internal static ExtrasMenuPatch Apply(IGameMemory memory, ulong shown)
     {
         foreach (var read in Reads)
-            if (BitConverter.ToInt32(memory.Read(read, 4)) != BoughtExtrasPointer)
+            if (memory.ReadVariable(read) != memory.At(BoughtExtrasPointer))
                 throw new InvalidOperationException($"The game's code at 0x{read:X8} is not the expected read; the Extras menu is not patched.");
         // A pointer to the set, then the set.
         var address = memory.AddData(16);
         var patch = new ExtrasMenuPatch(address + 8);
         memory.Write(patch._set, BitConverter.GetBytes(shown));
         memory.Write(address, BitConverter.GetBytes(patch._set));
-        foreach (var read in Reads) memory.PatchCode(read, address);
+        foreach (var read in Reads) memory.PatchCode(memory.At(read), address);
         return patch;
     }
 
@@ -451,7 +466,7 @@ internal sealed class ExtrasMenuPatch
     internal static void SwitchOff(IGameMemory memory, ulong extras)
     {
         int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
-        var list = Int(ExtrasListPointer);
+        var list = memory.ReadVariable(ExtrasListPointer);
         if (list == 0) return;
         var records = Int(list);
         var count = Int(list + 4);
@@ -495,6 +510,13 @@ internal sealed class ProcessMemory : IGameMemory
     private static extern bool FlushInstructionCache(IntPtr process, IntPtr address, nuint size);
 
     private const uint CommitAndReserve = 0x3000, ReadWrite = 0x04, ExecuteRead = 0x20, ExecuteReadWrite = 0x40;
+
+    private static readonly int LoadedAt = Process.GetCurrentProcess().MainModule?.BaseAddress.ToInt32() ?? 0;
+
+    public int Base => LoadedAt;
+
+    /// <summary>Where something in the executable is in this launch.</summary>
+    internal static int AddressOf(int address) => address - GameMemoryExtensions.PreferredBase + LoadedAt;
 
     public byte[] Read(int address, int size)
     {

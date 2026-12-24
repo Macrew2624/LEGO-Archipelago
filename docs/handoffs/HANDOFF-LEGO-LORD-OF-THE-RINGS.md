@@ -7,6 +7,9 @@ Reloaded-II's `Mods` folder, but not enabled. **The client has never run in the 
 
 - 65 seeds of this game alone: 25 default, 5 each for Story Levels, Percentages at 100, at 0 and at random, Open Levels, Extras not
   shuffled, minimal accessibility, and everything switched at once. 3 seeds with all twelve games. No failures. 581 checks.
+- **Any load address (2026-12-24).** Windows may load the executable somewhere other than `0x400000`, and the client used to stop when it did. It
+  now adjusts every address (`IGameMemory.Base`, `At`). The same tests pass with the executable at `0x400000` and moved to
+  `0x60000000` with its own relocations applied, where any address left unadjusted fails. Not seen in a running game.
 - The client's code on a simulated save, in a 32-bit test program (1,666 assertions, no failures). Each check was found
   only by its own flag, level checks waited for their Level Unlock, and setting everything sent all 581. Nothing was sent or
   saved on the title screen, while loading or without a session.
@@ -58,7 +61,7 @@ It follows `lego_movie`. Choices made without asking the owner, so change them i
 ## Facts about the install
 
 - `E:\SteamLibrary\steamapps\common\LEGO Lord of the Rings` (Steam app 214510), `.DAT` contents extracted.
-- `LEGOLOTR.exe` SHA-256 `B8ADDDB3682029FE234A0D9FD91780377F475757CBC7025868C6BE393A4C7A1D`, 32-bit, image base
+- `LEGOLOTR.exe` SHA-256 `B8ADDDB3682029FE234A0D9FD91780377F475757CBC7025868C6BE393A4C7A1D`, 32-bit, made for image base
   `0x400000`. It is not encrypted, so it can be read directly, and the game needs no ASI Loader.
 - Settings and saves: `%APPDATA%\Warner Bros. Interactive Entertainment\LEGO The Lord of the Rings`. The code names the save
   folder `SavedGames`, with `Slot<n>\SaveGameData` in it.

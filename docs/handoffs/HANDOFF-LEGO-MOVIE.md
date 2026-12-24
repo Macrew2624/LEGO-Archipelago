@@ -8,6 +8,9 @@ Reloaded-II's `Mods` folder. **The client has never run in the game**, and the g
 - 44 seeds, no failures: 20 default, 3 Story Levels, 3 Open Levels, 3 without Extras as items, 3 with Open Levels, Story Levels
   and no Extras, 3 with minimal accessibility, 6 with random Percentages (3 of them without Extras), and 3 with all nine
   LEGO games together. Ten more, one or more of each kind, with the final version. 266 checks.
+- **Any load address (2026-12-24).** Windows may load the executable somewhere other than `0x400000`, and the client used to stop when it did. It
+  now adjusts every address (`IGameMemory.Base`, `At`). The same tests pass with the executable at `0x400000` and moved to
+  `0x60000000` with its own relocations applied, where any address left unadjusted fails. Not seen in a running game.
 - The client's code on a simulated save, in a 32-bit test program (2,142 assertions, no failures). Each check was sent only by its
   own flag, everything set sent all 266, and level checks waited for their Level Unlock. A received character changed only its own
   byte and bit. Nothing happened on the title screen, while a room loads, in the credits or without a session.
@@ -109,7 +112,7 @@ The client's checks cover everything in the total (setup `0xDB6100`, counting `0
 ## Facts about the install
 
 - `E:\SteamLibrary\steamapps\common\The LEGO Movie - Videogame` (Steam app 267530), `.DAT` contents extracted.
-- `LEGOEMMET.exe` SHA-256 `A64E6D974915F511687B246DC92394603993D9F8C074710D3D9038947C85F01D`, 32-bit, image base `0x400000`. It is **not**
+- `LEGOEMMET.exe` SHA-256 `A64E6D974915F511687B246DC92394603993D9F8C074710D3D9038947C85F01D`, 32-bit, made for image base `0x400000`. It is **not**
   encrypted, so the ASI Loader may not be needed, and the code can be read from the file.
 - **Saves are in Steam's cloud storage**, as `SavedGames/Slot1/...`. Steam's local copy is `Steam/userdata/<id>/267530/remote`. None existed on
   2026-12-24. Deleting them on disk would not work, so the client asks Steam, through the game's own import of `SteamRemoteStorage` at

@@ -177,6 +177,16 @@ GAMES = {game.key: game for game in (
         ROAMING / "Warner Bros. Interactive Entertainment" / "LEGO Batman 2" / "SavedGames",
         SaveBlock(size=0xD1F8, studs=0xA948, characters=0xCD28, block_pointer_rva=0xF94764, start=0, unlocked=1,
                   exe_sha256="D4C66368751FF99D21674CBC1D2F57CBA4B68241F848932EA77543BF701B43E4")),
+    # Found by reading the executable, which is not encrypted, and confirmed in save files, where the block starts at 0x2038.
+    # As in "movie", the characters have no fixed indices. Windows may load this executable at any address.
+    GameProfile(
+        "marvel", "LEGO Marvel Super Heroes", "LEGOMARVEL.exe", steam_remote_dir("249130") / "savedgames",
+        SaveBlock(size=0x14254, studs=0x44F8, characters=0x13E6C, block_pointer_rva=0x15ADD78, start=0, unlocked=1,
+                  exe_sha256="08B7018182EDF6CD0AB13EC337368FEBFAF0713E3B58BF04D2C6D87626C25856")),
+    # As in "batman3", its live progress is a list of objects, so there is no block to edit.
+    GameProfile("jurassic", "LEGO Jurassic World", "LEGOJurassicWorld.exe", steam_remote_dir("352400") / "savedgames"),
+    # The same here.
+    GameProfile("avengers", "LEGO Marvel's Avengers", "LEGOMARVELAvengers.exe", steam_remote_dir("405310") / "savedgames"),
 )}
 
 

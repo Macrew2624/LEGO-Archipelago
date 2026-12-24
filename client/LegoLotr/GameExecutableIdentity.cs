@@ -6,7 +6,7 @@ namespace LegoLotr;
 /// <summary>Identifies the inspected Steam executable. This does not authorize memory reads.</summary>
 internal static class GameExecutableIdentity
 {
-    // LEGOLOTR.exe from the project owner's Steam install: 32-bit, image base 0x00400000.
+    // LEGOLOTR.exe from the project owner's Steam install: 32-bit. Windows may load it at any address.
     private const string InspectedSteamSha256 = "B8ADDDB3682029FE234A0D9FD91780377F475757CBC7025868C6BE393A4C7A1D";
 
     internal static (string Path, string Sha256, bool MatchesInspectedBinary) InspectCurrentProcess()

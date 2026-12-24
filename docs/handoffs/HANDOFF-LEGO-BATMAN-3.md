@@ -8,6 +8,9 @@ Reloaded-II's `Mods` folder. **The client has never run in the game**, and the g
 - 48 seeds, no failures: 20 default, 3 Story Levels, 3 DLC goal, 3 with the DLC included, 3 Open Levels, 3 without Extras as
   items, 2 with the DLC goal, Open Levels and no Extras, 2 with minimal accessibility, 6 with Percentages (5 random, 1 with all
   at 0), and 3 with all ten LEGO games together. All of them were run again with the final version.
+- **Any load address (2026-12-24).** Windows may load the executable somewhere other than `0x400000`, and the client used to stop when it did. It
+  now adjusts every address (`IGameMemory.Base`, `At`). The same tests pass with the executable at `0x400000` and moved to
+  `0x60000000` with its own relocations applied, where any address left unadjusted fails. Not seen in a running game.
 - The client's code on a simulated game, in a 32-bit test program (4,463 assertions, no failures). Each check was sent only by its
   own flag, everything set sent all 834, and level checks waited for their Level Unlock. Nothing happened on the title
   screen, while a level loads, in a test area or without a session. It also works with no DLC installed.
@@ -79,7 +82,7 @@ collectible needs what. `FREE_PLAY_ABILITIES` in `worlds/lego_batman_3/level_dat
 ## Facts about the install
 
 - `E:\SteamLibrary\steamapps\common\LEGO Batman 3 Beyond Gotham` (Steam app 313690, build 18924960), `.DAT` contents extracted.
-- `LEGOBatman3.exe` SHA-256 `5E2232F5070E6718AD0DE714F4BC1D138B2AB52042334AF074659E687C4EE6C8`, 32-bit, image base `0x400000`. It is
+- `LEGOBatman3.exe` SHA-256 `5E2232F5070E6718AD0DE714F4BC1D138B2AB52042334AF074659E687C4EE6C8`, 32-bit, made for image base `0x400000`. It is
   **not** encrypted. `LEGOBatman3_DX11.exe` is 64-bit and not supported, so start the 32-bit one.
 - **Saves are in Steam's cloud storage**, as `savedgames/slot1/game1.savegamedata`, with a `dlc<n>.savegamedata` for each pack. Steam's
   local copy is `Steam/userdata/<id>/313690/remote`. The client sets them aside through the game's own import of

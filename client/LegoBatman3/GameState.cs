@@ -17,6 +17,8 @@ internal sealed record ReceivedState(
 /// <summary>The game's memory. Tests put a simulated game behind it.</summary>
 internal interface IGameMemory
 {
+    /// <summary>Where the executable is loaded. Windows may move it.</summary>
+    int Base { get; }
     byte[] Read(int address, int size);
     void Write(int address, byte[] bytes);
     /// <summary>Puts machine code in new memory and returns its address.</summary>
@@ -25,6 +27,20 @@ internal interface IGameMemory
     int AddData(int size);
     /// <summary>Replaces 4 bytes of the game's own code.</summary>
     void PatchCode(int address, int value);
+}
+
+internal static class GameMemoryExtensions
+{
+    /// <summary>The base the executable was made for. Every address written in this client counts from it.</summary>
+    internal const int PreferredBase = 0x00400000;
+
+    /// <summary>Where something in the executable is in this launch.</summary>
+    internal static int At(this IGameMemory memory, int address) => address - PreferredBase + memory.Base;
+
+    internal static int ReadInt(this IGameMemory memory, int address) => BitConverter.ToInt32(memory.Read(address, 4));
+
+    /// <summary>Reads one of the game's variables, given its address in the executable as it was made.</summary>
+    internal static int ReadVariable(this IGameMemory memory, int address) => memory.ReadInt(memory.At(address));
 }
 
 /// <summary>
@@ -37,8 +53,6 @@ internal interface IGameMemory
 /// </summary>
 internal sealed class GameState
 {
-    internal const int ImageBase = 0x00400000;
-
     // The world being played: world manager -> world -> scene -> room -> the room's level.
     internal const int WorldManager = 0x1D9AD50, World = 0xD4, NextWorld = 0xD8, Scene = 0x7C;
     internal const int SceneLoaded = 0x68C, SceneRoom = 0x714, RoomLevel = 0xC;
@@ -82,7 +96,7 @@ internal sealed class GameState
     /// <summary>Polls until cancelled.</summary>
     public async Task RunAsync(ILogger logger, CancellationToken cancellationToken)
     {
-        if (IntPtr.Size != 4 || Process.GetCurrentProcess().MainModule?.BaseAddress != new IntPtr(ImageBase))
+        if (IntPtr.Size != 4 || _memory.Base == 0)
         {
             logger.WriteLine("[LegoBatman3] Unexpected process layout; game memory access is disabled.");
             return;
@@ -111,7 +125,7 @@ internal sealed class GameState
     {
         if (_getState() is not { } state) return;
         // From the first world on, the title screen's, so that the first hub is already right.
-        var manager = ReadInt(WorldManager);
+        var manager = _memory.ReadVariable(WorldManager);
         if (manager == 0 || ReadInt(manager + World) == 0) return;
         var playing = IsPlaying(manager);
         if (!playing && _shop is not null && _shopSession == state.Session) return;
@@ -253,7 +267,7 @@ internal sealed class GameState
     }
 
     private int Record(int blocks, int perBlock, int size, int index) =>
-        ReadInt(blocks + index / perBlock * BlockSize) + index % perBlock * size;
+        _memory.ReadVariable(blocks + index / perBlock * BlockSize) + index % perBlock * size;
 
     private void ApplyCharacters(Collectables collectables, ReceivedState state)
     {
@@ -327,7 +341,7 @@ internal sealed class GameState
             if (IsSwitchedOn(Collectable.Read(_memory, extra.Address)))
                 active |= BitConverter.ToUInt64(
                     _memory.Read(ReadInt(extra.Definition + Collectables.ExtraRecord) + Collectables.ExtraFlags, 8));
-        _memory.Write(ReadInt(ExtrasMenuPatch.Manager) + ExtrasMenuPatch.ActiveFlags, BitConverter.GetBytes(active));
+        _memory.Write(_memory.ReadVariable(ExtrasMenuPatch.Manager) + ExtrasMenuPatch.ActiveFlags, BitConverter.GetBytes(active));
     }
 
     private bool IsSwitchedOn(Collectable extra)
@@ -340,7 +354,7 @@ internal sealed class GameState
     private async Task PayStudsAsync(ReceivedState state)
     {
         if (state.PendingStuds <= 0) return;
-        var holder = ReadInt(StudsPointer);
+        var holder = _memory.ReadVariable(StudsPointer);
         var counter = holder == 0 ? 0 : ReadInt(holder + StudCounter);
         if (counter == 0) return;
         // As the game sets them: the saved Studs, then the total, which every spending and finding goes to.
@@ -405,7 +419,7 @@ internal sealed class Collectables
     {
         int Int(int address) => BitConverter.ToInt32(memory.Read(address, 4));
         var result = new Collectables();
-        var registry = Int(Registry);
+        var registry = memory.ReadVariable(Registry);
         if (registry == 0) throw new InvalidOperationException("The game has no list of collectables yet.");
         var type = Int(registry + FirstType);
         for (var types = 0; type != 0 && types < MostTypes; types++, type = Int(type + NextType))
@@ -466,8 +480,8 @@ internal sealed class HubShopPatch
             SetOf(GameData.Characters.Where(condition).Select(character => ids[character.Position]));
         var patch = new HubShopPatch(memory.AddData(SetSize));
         // The unlocking is sent away first, so that no purchase the hub offers can go unnoticed.
-        var unlock = memory.AddCode(BuildUnlock(SetWhere(character => character.Source != CharacterSource.Level), patch._bought));
-        var ask = memory.AddCode(BuildQuestion(SetWhere(character => character.Source == CharacterSource.Shop), patch._bought));
+        var unlock = memory.AddCode(BuildUnlock(SetWhere(character => character.Source != CharacterSource.Level), patch._bought, memory.At(Unlock)));
+        var ask = memory.AddCode(BuildQuestion(SetWhere(character => character.Source == CharacterSource.Shop), patch._bought, memory.At(IsUnlocked)));
         foreach (var call in Unlockings) GameCode.SendCall(memory, call, unlock);
         foreach (var call in Questions) GameCode.SendCall(memory, call, ask);
         return patch;
@@ -497,7 +511,7 @@ internal sealed class HubShopPatch
     /// A cdecl function (index, -1) like IsUnlocked, which it jumps to for characters that are not sold. The set of those that
     /// are comes first in the function.
     /// </summary>
-    internal static byte[] BuildQuestion(byte[] sold, int bought)
+    internal static byte[] BuildQuestion(byte[] sold, int bought, int isUnlocked)
     {
         var code = new GameCode();
         code.Bytes(0xE8).Number(sold.Length);     // call past the set, which leaves its address on the stack
@@ -513,7 +527,7 @@ internal sealed class HubShopPatch
         code.Bytes(0x0F, 0xA3, 0x0A);              // bt [edx], ecx
         code.Bytes(0x11, 0xC0);                    // adc eax, eax
         code.Bytes(0xC3);                          // ret
-        code.Bytes(0x68).Number(IsUnlocked);       // original: push IsUnlocked
+        code.Bytes(0x68).Number(isUnlocked);       // original: push IsUnlocked
         code.Bytes(0xC3);                          // ret                     ; to it
         return code.ToArray();
     }
@@ -523,7 +537,7 @@ internal sealed class HubShopPatch
     /// the character was obtained just now, received or not, and adds it to the obtained ones. It jumps to the
     /// original for characters outside the set that comes first in the function.
     /// </summary>
-    internal static byte[] BuildUnlock(byte[] tracked, int bought)
+    internal static byte[] BuildUnlock(byte[] tracked, int bought, int unlock)
     {
         var code = new GameCode();
         code.Bytes(0xE8).Number(tracked.Length);  // call past the set
@@ -539,13 +553,13 @@ internal sealed class HubShopPatch
         code.Bytes(0x72, 0x14);                    // jc already
         code.Bytes(0xFF, 0x74, 0x24, 0x08);        // push [esp+8]            ; the mode
         code.Bytes(0xFF, 0x74, 0x24, 0x08);        // push [esp+8]            ; the character
-        code.Bytes(0xB8).Number(Unlock);           // mov eax, Unlock
+        code.Bytes(0xB8).Number(unlock);           // mov eax, Unlock
         code.Bytes(0xFF, 0xD0);                    // call eax                ; ecx is still the manager
         code.Bytes(0xB0, 0x01);                    // mov al, 1
         code.Bytes(0xC2, 0x08, 0x00);              // ret 8
         code.Bytes(0x31, 0xC0);                    // already: xor eax, eax
         code.Bytes(0xC2, 0x08, 0x00);              // ret 8
-        code.Bytes(0x68).Number(Unlock);           // original: push Unlock
+        code.Bytes(0x68).Number(unlock);           // original: push Unlock
         code.Bytes(0xC3);                          // ret                     ; to it
         return code.ToArray();
     }
@@ -582,7 +596,7 @@ internal sealed class ExtrasMenuPatch
             memory.Write(patch._table + number * EntrySize, BitConverter.GetBytes(GameData.Extras[number].Name));
         patch.Show(memory, shown);
         var ask = memory.AddCode(BuildQuestion(patch._table, GameData.Extras.Length));
-        var set = memory.AddCode(BuildSwitch());
+        var set = memory.AddCode(BuildSwitch(memory.At(SetOn)));
         GameCode.SendCall(memory, Switching, set);
         foreach (var question in Questions) GameCode.SendCall(memory, question, ask);
         return patch;
@@ -620,7 +634,7 @@ internal sealed class ExtrasMenuPatch
     }
 
     /// <summary>A thiscall function (collectable, on) that calls SetOn with the collectable marked as bought.</summary>
-    internal static byte[] BuildSwitch()
+    internal static byte[] BuildSwitch(int setOn)
     {
         var code = new GameCode();
         code.Bytes(0x56);                          // push esi
@@ -629,7 +643,7 @@ internal sealed class ExtrasMenuPatch
         code.Bytes(0x83, 0x4E, 0x14, 0x01);        // or dword [esi+14h], 1
         code.Bytes(0xFF, 0x74, 0x24, 0x10);        // push [esp+10h]          ; on
         code.Bytes(0x56);                          // push esi
-        code.Bytes(0xB8).Number(SetOn);            // mov eax, SetOn
+        code.Bytes(0xB8).Number(setOn);            // mov eax, SetOn
         code.Bytes(0xFF, 0xD0);                    // call eax                ; ecx is still the manager
         code.Bytes(0x5A);                          // pop edx
         code.Bytes(0x88, 0x56, 0x14);              // mov [esi+14h], dl
@@ -657,12 +671,13 @@ internal sealed class GameCode
     /// <summary>Another version of the game would differ here, or another mod got there first.</summary>
     internal static void CheckCall(IGameMemory memory, int call, int target)
     {
-        var bytes = memory.Read(call, 5);
+        var bytes = memory.Read(memory.At(call), 5);
         if (bytes[0] != 0xE8 || call + 5 + BitConverter.ToInt32(bytes, 1) != target)
             throw new InvalidOperationException($"The game's code at 0x{call:X8} is not the expected call; it is not patched.");
     }
 
-    internal static void SendCall(IGameMemory memory, int call, int target) => memory.PatchCode(call + 1, target - (call + 5));
+    internal static void SendCall(IGameMemory memory, int call, int target) =>
+        memory.PatchCode(memory.At(call + 1), target - memory.At(call + 5));
 }
 
 /// <summary>This process's own memory, read and written without crashing on an address that is not mapped.</summary>
@@ -687,6 +702,13 @@ internal sealed class ProcessMemory : IGameMemory
     private static extern bool FlushInstructionCache(IntPtr process, IntPtr address, nuint size);
 
     private const uint CommitAndReserve = 0x3000, ReadWrite = 0x04, ExecuteRead = 0x20, ExecuteReadWrite = 0x40;
+
+    private static readonly int LoadedAt = Process.GetCurrentProcess().MainModule?.BaseAddress.ToInt32() ?? 0;
+
+    public int Base => LoadedAt;
+
+    /// <summary>Where something in the executable is in this launch.</summary>
+    internal static int AddressOf(int address) => address - GameMemoryExtensions.PreferredBase + LoadedAt;
 
     public byte[] Read(int address, int size)
     {
